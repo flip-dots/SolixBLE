@@ -104,6 +104,24 @@ def _to_bytes(data: bytes | str | int | Callable | None, **kwargs: dict) -> byte
         return _to_bytes(data(*[kwargs[x] for x in data.__code__.co_varnames]), **kwargs)
     raise ValueError(f"Unable to convert '{type(data)}' to bytes!")
 
+#: Time zone set by :func:`set_timezone`, None to detect the host's local zone.
+_timezone: str | None = None
+
+def set_timezone(name: str | None) -> None:
+    """Set the IANA time zone sent to devices for their on-device clock.
+
+    Detecting the host's zone can fail in minimal environments (e.g. a
+    container with no `/etc/timezone`), and even where it works it means
+    guessing at a value the caller usually already knows. Callers that have
+    the zone on hand (for example Home Assistant's ``hass.config.time_zone``)
+    should pass it here instead.
+
+    :param name: An IANA zone name (e.g. ``America/Los_Angeles``), or None to
+        detect the host's local zone.
+    """
+    global _timezone  # noqa: PLW0603
+    _timezone = name
+
 def get_posix_tz() -> str | None:
     """Return the current time zone as a POSIX timezone string.
 
@@ -112,15 +130,27 @@ def get_posix_tz() -> str | None:
     :returns: String of the systems timezone in POSIX format or None if unable.
     """
 
-    try:
-        local_zone = tzlocal.get_localzone_name()
+    local_zone = _timezone
+    if local_zone is None:
+        try:
+            local_zone = tzlocal.get_localzone_name()
+        except Exception:
+            _LOGGER.exception("Unable to determine system time zone!")
+            return None
 
+    if local_zone is None:
+        # tzlocal itself returns None, rather than raising, when it cannot
+        # work out a zone (e.g. no timezone files in a minimal container).
+        _LOGGER.warning("System time zone is not set, and none was given!")
+        return None
+
+    try:
         # The POSIX tz string is present on the last line of the tz db
         with resources.files("tzdata.zoneinfo").joinpath(local_zone).open("rb") as f:
             lines = f.readlines()
             return lines[-1].decode("ascii").strip()
     except Exception:
-        _LOGGER.exception("Unable to determine system time zone!")
+        _LOGGER.exception(f"Unable to look up time zone '{local_zone}'!")
 
 #: Region set by :func:`set_region`, None to follow the host locale.
 _region: str | None = None

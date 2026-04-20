@@ -12,6 +12,7 @@ from .c1000g2 import C1000G2
 from .f2000 import F2000
 from .f2600 import F2600
 from .f3800 import F3800
+from .f3800plus import F3800Plus
 from .generic import Generic
 from .maggo_3in1 import MagGo3in1
 from .prime_charge_base_150w import PrimeChargeBase150w
@@ -30,6 +31,7 @@ __all__ = [
     "F2000",
     "F2600",
     "F3800",
+    "F3800Plus",
     "Generic",
     "MagGo3in1",
     "PrimeChargeBase150w",

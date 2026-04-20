@@ -22,6 +22,7 @@ from SolixBLE.utilities import (
     get_posix_tz,
     region,
     set_region,
+    set_timezone,
 )
 
 #: Length of a raw P-256 public point (X || Y) on the wire.
@@ -54,20 +55,74 @@ ECDH_SECRET_LENGTH = 32
             None,
             id="invalid_tz",
         ),
+        pytest.param(
+            None,
+            None,
+            id="undetectable_tz",
+        ),
     ],
 )
 def test_util_tz(
-    tz: str | Exception,
+    tz: str | Exception | None,
     output: str | None,
 ) -> None:
     """
     Test the generation of POSIX timezone strings.
 
-    :param tz: The time zone (e.g Europe/London) or error.
+    tzlocal returns None, rather than raising, when it cannot work out a
+    zone at all (e.g. a container with no `/etc/timezone`); that must not
+    crash looking the name up in the tz db.
+
+    :param tz: The time zone (e.g Europe/London), error, or None if undetectable.
     :param output: Expected output of function.
     """
     with mock.patch("tzlocal.get_localzone_name", side_effect=[tz]):
         assert get_posix_tz() == output
+
+
+@pytest.mark.parametrize(
+    ("configured", "detected", "output"),
+    [
+        pytest.param(
+            "Europe/London",
+            "America/New_York",
+            "GMT0BST,M3.5.0/1,M10.5.0",
+            id="configured_wins",
+        ),
+        pytest.param(
+            None,
+            "America/New_York",
+            "EST5EDT,M3.2.0,M11.1.0",
+            id="falls_back_to_detection",
+        ),
+    ],
+)
+def test_util_timezone_override(
+    configured: str | None,
+    detected: str,
+    output: str,
+) -> None:
+    """
+    Test that a configured time zone wins over host detection.
+
+    A caller that already knows the zone (e.g Home Assistant's
+    ``hass.config.time_zone``) should not need the host to detect it, and
+    should not pay the cost of trying.
+
+    :param configured: Time zone passed to set_timezone, if any.
+    :param detected: Value tzlocal would detect, used only when not configured.
+    :param output: Expected POSIX timezone string.
+    """
+    with mock.patch(
+        "tzlocal.get_localzone_name", side_effect=[detected]
+    ) as mock_detect:
+        set_timezone(configured)
+        try:
+            assert get_posix_tz() == output
+            if configured is not None:
+                mock_detect.assert_not_called()
+        finally:
+            set_timezone(None)
 
 
 @pytest.mark.parametrize(
