@@ -22,9 +22,16 @@ from ..states import (
     TemperatureUnit,
 )
 
+CMD_SUBSCRIBE = "4040"
 CMD_DISPLAY_ON_OFF = "4052"
 CMD_DISPLAY_TIMEOUT = "4046"
 CMD_DISPLAY_MODE = "404c"
+
+PARAMETERS_SUBSCRIBE = {
+    "a1": {
+        "value": "21",
+    },
+}
 
 PARAMETERS_ON = {
     "a1": {
@@ -81,6 +88,17 @@ class C200DC(SolixBLEDevice):
     """
 
     _EXPECTED_TELEMETRY_LENGTH: int = 253
+
+    async def _post_connect(self) -> None:
+        """Subscribe to telemetry once connected.
+
+        The C200 DC completes the encrypted handshake but streams no telemetry
+        until it receives this command, so we send it after every (re)connection.
+        """
+        await self._send_command(
+            cmd=CMD_SUBSCRIBE,
+            parameters=PARAMETERS_SUBSCRIBE,
+        )
 
     @property
     def hours_remaining(self) -> float:
