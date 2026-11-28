@@ -100,6 +100,20 @@ class C200DC(SolixBLEDevice):
             parameters=PARAMETERS_SUBSCRIBE,
         )
 
+    async def _keep_alive(self) -> int | None:
+        """Re-send the subscribe command to receive fresh telemetry.
+
+        The C200 DC sends only one telemetry packet per subscribe request.
+        Periodic packets the device pushes on its own arrive on the negotiation
+        channel and fail decryption, so re-requesting via the subscribe command
+        is the only reliable way to get continuous updates.
+        """
+        await self._send_command(
+            cmd=CMD_SUBSCRIBE,
+            parameters=PARAMETERS_SUBSCRIBE,
+        )
+        return 10
+
     @property
     def hours_remaining(self) -> float:
         """Time remaining to full/empty.
