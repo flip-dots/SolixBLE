@@ -3,6 +3,8 @@
 .. moduleauthor:: kb1ibt
 """
 
+import json
+
 import pytest
 from construct import (  # type: ignore[import-untyped]  # construct ships no type stubs
     ConstError,
@@ -49,6 +51,16 @@ def test_status_prefix(payload: str, status: int | None, tags: dict[str, str]) -
     parsed = Parameters.parse(bytes.fromhex(payload))
     assert parsed.status == status
     assert {k: v.value_legacy.hex() for k, v in parsed.items()} == tags
+
+
+def test_parameters_to_send_format() -> None:
+    """Parameters built to be sent format as given, beside parsed ones."""
+    parameters = Parameters.parse(bytes.fromhex("00a10101"))
+    parameters["a2"] = {"value": "02"}
+    assert str(parameters) == "{'a1': '01', 'a2': {'value': '02'}}"
+    verbose = json.loads(parameters.to_str(verbose=True))
+    assert verbose["a1"]["hex"] == "01"
+    assert verbose["a2"] == "{'value': '02'}"
 
 
 @pytest.mark.parametrize("payload", ["00a10101", "09a1021e00", "a10121a2020101"])
