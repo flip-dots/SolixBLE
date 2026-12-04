@@ -12,12 +12,6 @@ protocols, some accept both older and newer ones, and some only accept the lates
 this often changing with firmware updates and dependent on hardware revision. This page
 details the underlying protocol and the structure that SolixBLE uses to handle this.
 
-.. note::
-
-   A byte-level reference for each device family (frames, negotiation, authorization,
-   commands and telemetry, with real frames decoded field by field) is in the repository's
-   `docs/deep-documentation <https://github.com/flip-dots/SolixBLE/tree/main/docs/deep-documentation>`_.
-
 
 The legacy protocol (Not supported)
 -----------------------------------
@@ -564,6 +558,8 @@ the payload is reconstructed.
 Next the channel is used to determine what to do with the packet, negotiation
 packets are processed and responses sent under the ``_process_negotiation()`` function, unsupported
 channels are logged and ignored, and supported ones then proceed to the next step.
+Until the client is authorized, ``4822`` and ``4827`` replies on channels ``0x0f`` and ``0x11`` are
+processed as negotiation too (#36).
 
 The encrypted flag then decides whether the packet needs decryption, which is handled by
 the ``_decrypt_payload()`` function.
@@ -571,6 +567,8 @@ the ``_decrypt_payload()`` function.
 Once the raw payload is available the packet is then checked to see if it matches any pre-registered
 listeners. These allow for a device to listen for a packet sent by the device in response to a command
 and get the parsed payload returned to them for custom processing (e.g requesting a ToU schedule).
+A listener waits for a reply that carries parameters unless it passes ``parameters=False``, so a
+bare status (e.g ``01``) leaves it waiting for the next reply, and a timeout returns ``None``.
 
 If no listeners match it is then processed by the ``_process_session()`` function which determines
 if the packet is a telemetry packet based upon its message type, and passes it to ``_process_telemetry()``
@@ -589,6 +587,7 @@ and trigger any registered device state update callbacks.
       reasm -- "the joined payload,<br/>once every fragment is in" --> chan
       frag -- no --> chan{"channel?"}
       chan -- "0x01" --> nego["_process_negotiation() -> session.on_reply()<br/>(decrypts if 0x40 is set; see Negotiation flow)"]
+      chan -- "0x0f / 0x11 4822 / 4827<br/>before authorization (#36)" --> nego
       chan -- "not 0x0f / 0x11" --> drop["logged, dropped"]
       chan -- "0x0f / 0x11" --> encq{"encrypted?"}
       encq -- yes --> dec["_decrypt_payload() -> session.decrypt(), once"]
@@ -596,7 +595,7 @@ and trigger any registered device state update callbacks.
       dec --> bare{"status byte only, on a<br/>telemetry or snapshot msgtype?"}
       bare -- yes --> bdrop["dropped: a bare status<br/>carries no data"]
       bare -- no --> fut{"future for channel + msgtype?<br/>(_future_key(): the composer<br/>and flags don't matter)"}
-      fut -- yes --> setres["future.set_result(payload)<br/>(_listen_for_packet())"]
+      fut -- yes --> setres["future.set_result(payload)<br/>(_listen_for_packet(); a bare status<br/>is skipped unless parameters=False)"]
       fut -- no --> sess["_process_session(msgtype, payload, encrypted=...)"]
       sess --> tel{"msgtype in _ALWAYS_TELEMETRY_MSGTYPES<br/>(0x300; none on the Primes)<br/>or in _TELEMETRY_COMMANDS?"}
       tel -- yes --> telem["Parameters.parse()<br/>encrypted -> session.on_session_push()<br/>_process_telemetry() -> state callbacks"]
@@ -707,6 +706,9 @@ firmware too old or too new).
 
    * - Helper
      - Returns
+   * - :py:func:`is_anker() <SolixBLE.is_anker>`
+     - whether the scan result carries the ``0xffff`` record or an Anker
+       service (``ff09``, legacy ``1780``, ``2215``)
    * - :py:func:`capability_from_advertisement() <SolixBLE.capability_from_advertisement>`
      - the last byte (``capability``), or None if absent; bit ``0x04`` = the
        device accepts the encrypted negotiation
@@ -719,9 +721,9 @@ firmware too old or too new).
 .. note::
 
     :py:func:`device_class_from_advertisement() <SolixBLE.device_class_from_advertisement>`
-    does not check that the device is an Anker device. Match the record or
-    the advertised service first, as below; a passive scan can carry the
-    record without the services. Some firmware advertises the device serial as
+    does not check that the device is an Anker device. Check
+    :py:func:`is_anker() <SolixBLE.is_anker>` first, as below; a passive scan
+    can carry the record without the services. Some firmware advertises the device serial as
     its name, and the legacy transport sends only the MAC (reversed) under
     ``0xffff``, which decodes to None.
 
@@ -732,14 +734,10 @@ Example usage of :py:func:`capability_from_advertisement() <SolixBLE.capability_
 
     from bleak import BleakScanner
 
-    from SolixBLE import capability_from_advertisement, device_class_from_advertisement
-    from SolixBLE.advertisement import ANKER_COMPANY_ID
-    from SolixBLE.const import UUID_IDENTIFIERS
+    from SolixBLE import capability_from_advertisement, device_class_from_advertisement, is_anker
 
     def detected(device, advertisement_data):
-        if ANKER_COMPANY_ID not in advertisement_data.manufacturer_data and not any(
-            uuid in advertisement_data.service_uuids for uuid in UUID_IDENTIFIERS
-        ):
+        if not is_anker(advertisement_data):
             return
         device_class = device_class_from_advertisement(advertisement_data, device.name)
         capability = capability_from_advertisement(advertisement_data)
@@ -984,6 +982,10 @@ authorizes the client the same way a direct ``00`` reply would - :py:meth:`conne
 then remembers the token, so a later connection with the same one is
 authorized at once. Firmware that doesn't pair clients answers ``00``
 straight away, and no account or cloud service is involved either way.
+
+On the Prime Charger 250W (A2345) the reply is ``09 a1 1e00``, a 30 second
+window, and the confirmation is a press of the side button (the knob's push),
+as reported in #17.
 
 Pass a stable ``client_token`` so the device recognises the client across
 runs, and register a callback to prompt the user when a press is needed:

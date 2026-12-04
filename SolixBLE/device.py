@@ -32,6 +32,7 @@ from SolixBLE.advertisement import (
 from SolixBLE.constructs import (
     Channel,
     FragmentedPayload,
+    Negotiation,
     Packet,
     PacketCommand,
     PacketPattern,
@@ -55,10 +56,12 @@ from SolixBLE.utilities import (
 )
 
 from .const import (
+    CLIENT_DISCONNECT_TIMEOUT,
     DEFAULT_METADATA_INT,
     DEFAULT_METADATA_STRING,
     DISCONNECT_TIMEOUT,
     FALLBACK_TZ,
+    KEEP_ALIVE_RETRY_DELAY,
     NEGOTIATION_RESPONSE_TIMEOUT,
     NEGOTIATION_TIMEOUT,
     PAIRING_CONFIRMATION_GRACE,
@@ -74,6 +77,10 @@ UUID_STRING = "b2dc0b17-b75d-4abf-ba6e-ec7c997c23e7"
 
 #: Message type handled as telemetry by default (``0300`` / ``4300``)
 TELEMETRY_MSGTYPE = 0x300
+
+#: Negotiation replies handled as negotiation on the session and app channels
+#: until the client is authorized: the clock and the registration (#36)
+SESSION_CHANNEL_NEGOTIATION = (Negotiation.GET_AES_KEY, Negotiation.GET_AUTHENTICATION)
 
 
 def _as_channel(pattern: int | str | bytes) -> int:
@@ -182,6 +189,7 @@ class SolixBLEDevice:
         self._state_changed_callbacks: list[Callable[[], None]] = []
         self._pairing_callbacks: list[Callable[[], None]] = []
         self._packet_futures: dict[tuple[int, int], list[asyncio.Future]] = {}
+        self._parameter_futures: set[asyncio.Future] = set()
         self._auto_reconnect_task: asyncio.Task | None = None
         self._keep_alive_task: asyncio.Task | None = None
         self._disconnect_event: asyncio.Event = asyncio.Event()
@@ -860,6 +868,18 @@ class SolixBLEDevice:
                 _LOGGER.debug("Received negotiation message!")
                 return await self._process_negotiation(packet, payload)
 
+            # Some models answer the clock and the registration on the
+            # session or app channel until the client is authorized (#36)
+            if (
+                packet.channel in (Channel.SESSION, Channel.APP)
+                and packet.response
+                and packet.message in SESSION_CHANNEL_NEGOTIATION
+                and self._session is not None
+                and not self._session.authorized
+            ):
+                _LOGGER.debug("Received negotiation reply on the session channel!")
+                return await self._process_negotiation(packet, payload)
+
             if packet.channel not in (Channel.SESSION, Channel.APP):
                 _LOGGER.debug(
                     f"Unhandled channel {packet.channel:02x} "
@@ -892,8 +912,13 @@ class SolixBLEDevice:
                     "Packet has future(s) registered. Triggering future(s) and ignoring packet..."
                 )
                 for future in self._packet_futures[key]:
-                    if not future.done():
-                        future.set_result(payload)
+                    if future.done():
+                        continue
+                    # A waiter that needs parameters keeps waiting past a bare status
+                    if future in self._parameter_futures and not Parameters.parse(payload):
+                        _LOGGER.debug(f"Status-only {packet.msgtype:03x} left for the next reply")
+                        continue
+                    future.set_result(payload)
                 return None
 
             return await self._process_session(
@@ -1182,7 +1207,12 @@ class SolixBLEDevice:
         return _as_channel(channel), _as_command(message).msgtype
 
     async def _listen_for_packet(
-        self, channel: int | bytes, message: int | bytes, timeout: int = 10
+        self,
+        channel: int | bytes,
+        message: int | bytes,
+        timeout: int = 10,
+        *,
+        parameters: bool = True,
     ) -> bytes | None:
         """Wait for a response and return its payload bytes.
 
@@ -1199,16 +1229,22 @@ class SolixBLEDevice:
         :param message: The message type (e.g ``0x840``), or the older form:
             the 2 byte command (e.g c840).
         :param timeout: Maximum time to wait for matching response.
+        :param parameters: Whether the response must carry parameters, so that
+            a bare status (e.g ``01``) is skipped and the wait goes on.
         :returns: Payload bytes if response found else None.
         """
         future = asyncio.Future()
+        if parameters:
+            self._parameter_futures.add(future)
         try:
             self._register_future(future, channel, message)
-            return await asyncio.wait_for(future, timeout)
-        except asyncio.CancelledError:
+            async with asyncio.timeout(timeout):
+                return await future
+        except (TimeoutError, asyncio.CancelledError):
             return None
         finally:
             self._deregister_future(future, channel, message)
+            self._parameter_futures.discard(future)
 
     def _run_state_changed_callbacks(self) -> None:
         """Execute all registered callbacks for a state change."""
@@ -1347,6 +1383,7 @@ class SolixBLEDevice:
 
                 except Exception:
                     _LOGGER.exception("Exception raised executing keep-alive function!")
+                    await asyncio.sleep(KEEP_ALIVE_RETRY_DELAY)
 
         except asyncio.CancelledError:
             _LOGGER.debug("Keep-alive task has been canceled/stopped")
@@ -1387,7 +1424,10 @@ class SolixBLEDevice:
         client = self._client
         self._client = None
         try:
-            await client.disconnect()
+            async with asyncio.timeout(CLIENT_DISCONNECT_TIMEOUT):
+                await client.disconnect()
+        except (BleakError, TimeoutError) as e:
+            _LOGGER.warning(f"Bleak client '{client}' did not disconnect cleanly: {e!r}")
         except Exception:
             _LOGGER.exception(
                 f"Exception raised when disposing of bleak client '{client}'!"
@@ -1409,6 +1449,7 @@ class SolixBLEDevice:
         self._negotiation_error = None
         self._last_packet_timestamp = None
         self._packet_futures = {}
+        self._parameter_futures = set()
 
     def __str__(self) -> str:
         """Return string representation of device state.
