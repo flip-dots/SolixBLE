@@ -4,7 +4,7 @@
 
 """
 
-from .advertisement import capability_from_advertisement
+from .advertisement import capability_from_advertisement, is_anker
 from .device import SolixBLEDevice
 from .devices import (
     C300,
@@ -17,6 +17,7 @@ from .devices import (
     F3800,
     Generic,
     MagGo3in1,
+    PrimeChargeBase150w,
     PrimeCharger160w,
     PrimeCharger250w,
     PrimePowerBank20k,
@@ -62,6 +63,7 @@ __all__ = [
     "PortSchedule",
     "PortStatus",
     "PortTimer",
+    "PrimeChargeBase150w",
     "PrimeCharger160w",
     "PrimeCharger250w",
     "PrimeDevice",
@@ -73,6 +75,7 @@ __all__ = [
     "capability_from_advertisement",
     "device_class_from_advertisement",
     "discover_devices",
+    "is_anker",
     "set_region",
     "UnsupportedNegotiation",
 ]
