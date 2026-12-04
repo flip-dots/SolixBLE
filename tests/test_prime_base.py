@@ -3,6 +3,8 @@
 .. moduleauthor:: kb1ibt
 """
 
+import logging
+
 import pytest
 
 from SolixBLE.const import DEFAULT_METADATA_STRING
@@ -16,7 +18,7 @@ from SolixBLE.prime_device import (
     SCHEDULE_ON_TIME,
     PrimeDevice,
 )
-from SolixBLE.states import ClockTheme, PortSchedule
+from SolixBLE.states import ClockFormat, ClockTheme, PortPriority, PortSchedule
 from tests.const import MOCK_BLE_DEVICE, NEGOTIATION_RESPONSES_PRIME
 from tests.helpers import MockDevice
 
@@ -171,6 +173,27 @@ async def test_keep_alive_requests_snapshot_first(
         assert plaintext == "a10121" + TIMESTAMP_TRAILER
 
 
+@pytest.mark.asyncio
+async def test_writes_without_response(
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+) -> None:
+    """A Prime device writes every packet, negotiation included, without response."""
+    device = PrimeDevice(MOCK_BLE_DEVICE)
+
+    async with MockDevice() as mock_bluetooth:
+        for expected, responses in NEGOTIATION_RESPONSES_PRIME.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(expected),
+                [bytes.fromhex(response) for response in responses],
+            )
+        assert await device.connect()
+
+    assert mock_bluetooth.write_responses
+    assert set(mock_bluetooth.write_responses) == {False}
+
+
 @pytest.mark.parametrize(
     ("value", "updating", "progress"),
     [
@@ -280,3 +303,22 @@ def test_clock_theme(value: str, theme: ClockTheme) -> None:
     display = DISPLAY.parse(bytes.fromhex(value))
     assert ClockTheme(display.theme) is theme
     assert DISPLAY.build({"on": True, "theme": theme.value}).hex() == value
+
+
+@pytest.mark.parametrize(
+    "enum",
+    [
+        pytest.param(PortPriority, id="port_priority"),
+        pytest.param(ClockFormat, id="clock_format"),
+        pytest.param(ClockTheme, id="clock_theme"),
+    ],
+)
+def test_unrecognized_value_is_unknown(
+    enum: type[PortPriority | ClockFormat | ClockTheme],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value outside the enum reads as UNKNOWN and logs one warning."""
+    with caplog.at_level(logging.WARNING, logger="SolixBLE.states"):
+        assert enum(99) is enum.UNKNOWN
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+    assert "'99'" in caplog.records[0].getMessage()

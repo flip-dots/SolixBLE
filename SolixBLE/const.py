@@ -49,6 +49,9 @@ DISCONNECT_TIMEOUT = 120
 #: Time to allow an old bleak client to disconnect before giving up on it.
 CLIENT_DISCONNECT_TIMEOUT = 5
 
+#: Time to wait before retrying a keep-alive that raised.
+KEEP_ALIVE_RETRY_DELAY = 1
+
 #: Time to allow for encryption negotiation before timing out
 NEGOTIATION_TIMEOUT = 90
 

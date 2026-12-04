@@ -393,6 +393,63 @@ async def test_status_only_reply_never_resolves_a_waiter(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    ("parameters", "expected"),
+    [
+        pytest.param(True, "00a10101", id="needs_parameters"),
+        pytest.param(False, "01", id="takes_a_bare_status"),
+    ],
+)
+async def test_listener_and_a_status_only_reply(
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+    parameters: bool,  # noqa: FBT001
+    expected: str,
+) -> None:
+    """A waiter outside the telemetry msgtypes skips a bare 01 unless it asks not to.
+
+    The C300, C800, C1000 and F2600 wait for their status reply on ``c840``.
+    """
+    device = C300(MOCK_BLE_DEVICE)
+
+    async with MockDevice() as mock_bluetooth:
+        for request, responses in NEGOTIATION_RESPONSES_SOLIX.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(request),
+                [bytes.fromhex(response) for response in responses],
+            )
+        assert await device.connect()
+        listening = asyncio.create_task(
+            device._listen_for_packet(  # noqa: SLF001
+                Channel.SESSION,
+                0x840,
+                parameters=parameters,
+            ),
+        )
+        await asyncio.sleep(0)
+        await mock_bluetooth.send_data(
+            [
+                build_frame("03010f", "0840", bytes.fromhex(payload))
+                for payload in ("01", "00a10101")
+            ],
+        )
+        assert await listening == bytes.fromhex(expected)
+
+
+@pytest.mark.asyncio
+async def test_listener_times_out_to_none(
+    fast_timeouts: None,  # noqa: ARG001
+) -> None:
+    """A wait that times out returns None and leaves no future registered."""
+    device = C300(MOCK_BLE_DEVICE)
+
+    assert await device._listen_for_packet(Channel.SESSION, 0x840, 1) is None  # noqa: SLF001
+    assert device._packet_futures == {}  # noqa: SLF001
+    assert device._parameter_futures == set()  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     ("device_class", "is_telemetry"),
     [
         pytest.param(PrimeCharger250w, False, id="a2345_ignores_0300"),

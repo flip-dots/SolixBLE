@@ -334,6 +334,14 @@ class PortPriority(Enum):
     #: Designated to take precedence.
     DESIGNATED = 2
 
+    @classmethod
+    def _missing_(cls, value: object) -> PortPriority:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected port priority '{value}'. Returning PortPriority.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class ClockFormat(Enum):
     """The format of the clock on the display of the device."""
@@ -346,6 +354,14 @@ class ClockFormat(Enum):
 
     #: 24 hour clock.
     HOUR_24 = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> ClockFormat:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected clock format '{value}'. Returning ClockFormat.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class ClockTheme(Enum):
@@ -368,6 +384,14 @@ class ClockTheme(Enum):
 
     #: An image uploaded in the app.
     CUSTOM = 5
+
+    @classmethod
+    def _missing_(cls, value: object) -> ClockTheme:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected clock theme '{value}'. Returning ClockTheme.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 @dataclass(frozen=True)
