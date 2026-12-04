@@ -64,6 +64,7 @@ from .utilities import region, set_region
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
+    from types import CodeType
 
     from bleak import BleakClient
     from prompt_toolkit.document import Document
@@ -1232,23 +1233,53 @@ class PythonConsole:
         if code is None:
             return
         self._buffer.clear()
+        await self._execute(code)
+
+    async def submit(self, text: str) -> None:
+        """Run a submitted input: one typed line, or a pasted block.
+
+        A pasted block arrives as one input with its newlines in it and runs
+        as a whole, as the standard interpreter runs a paste: statement by
+        statement, stopping at the first error, with only the last statement
+        printing its expression result.
+
+        :param text: The submitted input, one line or several.
+        """
+        if "\n" not in text:
+            await self.push(text)
+            return
+        source = "\n".join([*self._buffer, text])
+        self._buffer.clear()
+        flags = self._compiler.compiler.flags
+        try:
+            statements = ast.parse(source, "<console>").body
+            codes = [
+                compile(ast.Interactive([statement]), "<console>", "single", flags)
+                if statement is statements[-1]
+                else compile(ast.Module([statement], []), "<console>", "exec", flags)
+                for statement in statements
+            ]
+        except (OverflowError, SyntaxError, ValueError):
+            traceback.print_exc(limit=0)
+            return
+        for code in codes:
+            if not await self._execute(code):
+                return
+
+    async def _execute(self, code: CodeType) -> bool:
+        """Run compiled input on the running event loop.
+
+        :param code: The compiled statement.
+        :returns: False if it raised; the traceback is printed.
+        """
         try:
             result = eval(code, self.namespace)  # noqa: S307  # running what the user types is the point
             if code.co_flags & inspect.CO_COROUTINE:
                 await result
         except Exception:  # noqa: BLE001  # print it and keep the prompt
             traceback.print_exc()
-
-    async def submit(self, text: str) -> None:
-        """Push each line of a submitted input, as if typed one at a time.
-
-        A pasted block arrives as one input with its newlines in it; fed line
-        by line, a compound statement continues and a blank line ends it.
-
-        :param text: The submitted input, one line or several.
-        """
-        for line in text.split("\n"):
-            await self.push(line)
+            return False
+        return True
 
     def reset(self) -> None:
         """Drop a partly typed statement."""
