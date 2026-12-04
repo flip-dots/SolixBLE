@@ -1,6 +1,8 @@
 F2600
 =====
 
+.. seealso:: :doc:`technical_f_series`
+
 .. autoclass:: SolixBLE.F2600
    :members:
    :inherited-members: connect, disconnect, add_callback, remove_callback, connected, available, address, name, supports_telemetry, last_update

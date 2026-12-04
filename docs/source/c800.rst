@@ -1,6 +1,8 @@
 C800(X)
 ========
 
+.. seealso:: :doc:`technical_c_series`
+
 .. autoclass:: SolixBLE.C800
    :members: 
    :inherited-members: connect, disconnect, add_callback, remove_callback, connected, available, address, name, supports_telemetry, last_update

@@ -51,6 +51,8 @@ when pairing.
 Packet structure
 ================
 
+.. seealso:: :doc:`technical_framing`
+
 
 The overall structure
 ---------------------
@@ -670,6 +672,8 @@ first:
 The Bluetooth advertisement
 ---------------------------
 
+.. seealso:: :doc:`technical_discovery`
+
 The Bluetooth advertisement from an Anker device is useful for two purposes, first to 
 return the correct device class for the device (e.g ``devices/c1000.py`` for C1000(X)), second for
 finding out what protocols the device supports, since a model might support multiple protocols.
@@ -740,6 +744,8 @@ Example usage of :py:func:`capability_from_advertisement() <SolixBLE.capability_
 
 Negotiation flow
 ----------------
+
+.. seealso:: :doc:`technical_negotiation`
 
 Before we are able to control a device or receive any telemetry from it (with the exception 
 of really old firmware), devices will require us to negotiate a session with them which 
@@ -833,6 +839,8 @@ message below with the flag nibble ``x`` and, on a reply, ``0x800``:
 Paths
 ^^^^^
 
+.. seealso:: :doc:`technical_negotiation`, :doc:`technical_authorization`
+
 After the shared opening the device's capability reply (``NEGOTIATE_CAPABILITY``)
 picks the path that establishes the session keys. Paths are tried in order;
 the first that handles the reply runs the rest of the negotiation.
@@ -853,7 +861,7 @@ the first that handles the reply runs the rest of the negotiation.
      - plain or encrypted
      - P-256 with a fresh key for every negotiation; the shared secret's first 16 bytes, IV the next 16 (GCM uses 12 of them)
      - see `Outer protocols`_
-   * - otherwise ``a1 & 0x02`` (AES), e.g. ``a1 02`` · ``a3 04`` with no
+   * - otherwise ``a1 & 0x02`` (AES), e.g. ``a1 02``, ``a3 04`` with no
        ``a5`` on older module builds
      - Legacy AES (:py:class:`SolixBLE.protocols.LegacyAesPath`):
        ``SET_CAPABILITY`` states AES (``a5 02``), ``GET_AES_KEY`` sets the
@@ -949,6 +957,6 @@ outer. It is handled by ``LegacyAesPath.on_stage()``.
 .. note::
     :collapsible: closed
 
-    The Prime Charging Station 240W (A91B2) advertises capability ``00``, and the library follows it: the device opens on the plain outer, where ECDH runs in clear and authorizes at ``0821``. Its capability reply is ``a1 02 · a2 fd00 · a3 44 · a4 01 · a5 00``: it offers both ECDH and AES, and its auth method ``a5`` is ``00``.
+    The Prime Charging Station 240W (A91B2) advertises capability ``00``, and the library follows it: the device opens on the plain outer, where ECDH runs in clear and authorizes at ``0821``. Its capability reply is ``a1 02, a2 fd00, a3 44, a4 01, a5 00``: it offers both ECDH and AES, and its auth method ``a5`` is ``00``.
 
     The device also answers the encrypted outer, although its capability byte lacks ``0x04``, and there only legacy AES authorizes it: stating AES in ``4005`` (``a5 02``), the ``4022`` key request CBC-sealed under the static key returns the session key in ``4822``, and the session then runs GCM under that key with the static nonce, with no ``4027``. ECDH on the encrypted outer completes the key exchange, but auth method ``00`` answers ``4027`` with ``4827 00`` and then drops the link. Neither encrypted-outer combination is how the library connects this device.
