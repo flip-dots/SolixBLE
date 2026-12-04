@@ -30,9 +30,8 @@ from SolixBLE import (
     Solarbank2,
     Solarbank3,
     SolixBLEDevice,
+    is_anker,
 )
-from SolixBLE.advertisement import ANKER_COMPANY_ID
-from SolixBLE.const import UUID_IDENTIFIERS
 
 MODELS = {
     "C300": C300,
@@ -81,8 +80,7 @@ async def find_devices() -> list[tuple[BLEDevice, AdvertisementData]]:
     return [
         (device, advertisement)
         for device, advertisement in found.values()
-        if ANKER_COMPANY_ID in advertisement.manufacturer_data
-        or any(uuid in advertisement.service_uuids for uuid in UUID_IDENTIFIERS)
+        if is_anker(advertisement)
     ]
 
 
