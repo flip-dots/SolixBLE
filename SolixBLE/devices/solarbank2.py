@@ -4,6 +4,9 @@
 
 """
 
+from __future__ import annotations
+
+import logging
 from enum import Enum
 
 from ..const import (
@@ -14,11 +17,13 @@ from ..const import (
 from ..device import SolixBLEDevice
 from ..states import GridStatus, LightMode, SBPowerCutoff, SBUsageMode, TemperatureUnit
 
+_LOGGER = logging.getLogger(__name__)
+
 
 class MaxLoadSB2(Enum):
     """
     Maximum output power of the Solarbank 2 in watts.
-    
+
     Only specific values are allowed.
     """
 
@@ -36,6 +41,14 @@ class MaxLoadSB2(Enum):
 
     #: 1000 watts.
     W1000 = 1000
+
+    @classmethod
+    def _missing_(cls, value: object) -> MaxLoadSB2:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected max load '{value}'. Returning MaxLoadSB2.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class Solarbank2(SolixBLEDevice):
@@ -381,7 +394,7 @@ class Solarbank2(SolixBLEDevice):
     def max_load(self) -> MaxLoadSB2:
         """
         Maximum output power in watts.
-        
+
         Maximum legal value depends on country of operation.
 
         :returns: Maximum load as a MaxLoadSB2 enum value.
@@ -444,4 +457,3 @@ class Solarbank2(SolixBLEDevice):
             if self._data is not None
             else DEFAULT_METADATA_BOOL
         )
-
