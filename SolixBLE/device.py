@@ -32,6 +32,7 @@ from SolixBLE.advertisement import (
 from SolixBLE.constructs import (
     Channel,
     FragmentedPayload,
+    Negotiation,
     Packet,
     PacketCommand,
     PacketPattern,
@@ -76,6 +77,10 @@ UUID_STRING = "b2dc0b17-b75d-4abf-ba6e-ec7c997c23e7"
 
 #: Message type handled as telemetry by default (``0300`` / ``4300``)
 TELEMETRY_MSGTYPE = 0x300
+
+#: Negotiation replies handled as negotiation on the session and app channels
+#: until the client is authorized: the clock and the registration (#36)
+SESSION_CHANNEL_NEGOTIATION = (Negotiation.GET_AES_KEY, Negotiation.GET_AUTHENTICATION)
 
 
 def _as_channel(pattern: int | str | bytes) -> int:
@@ -861,6 +866,18 @@ class SolixBLEDevice:
             # device pushes after its button is pressed) decrypt themselves
             if packet.channel == Channel.NEGOTIATION:
                 _LOGGER.debug("Received negotiation message!")
+                return await self._process_negotiation(packet, payload)
+
+            # Some models answer the clock and the registration on the
+            # session or app channel until the client is authorized (#36)
+            if (
+                packet.channel in (Channel.SESSION, Channel.APP)
+                and packet.response
+                and packet.message in SESSION_CHANNEL_NEGOTIATION
+                and self._session is not None
+                and not self._session.authorized
+            ):
+                _LOGGER.debug("Received negotiation reply on the session channel!")
                 return await self._process_negotiation(packet, payload)
 
             if packet.channel not in (Channel.SESSION, Channel.APP):
