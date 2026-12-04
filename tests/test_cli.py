@@ -798,3 +798,40 @@ async def test_python_console(capsys: pytest.CaptureFixture[str]) -> None:
     assert captured.out == "42\n5\n"
     assert "ZeroDivisionError" in captured.err
     assert python.prompt == ">>> "
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("text", "out", "prompt"),
+    [
+        pytest.param("x = 6 * 7\nprint(x)", "42\n", ">>> ", id="two_statements"),
+        pytest.param(
+            "for i in range(2):\n    print(i)\n\nprint('done')",
+            "0\n1\ndone\n",
+            ">>> ",
+            id="block_then_statement",
+        ),
+        pytest.param("6 * 7", "42\n", ">>> ", id="single_line"),
+        pytest.param("for i in range(2):", "", "... ", id="single_line_opens_a_block"),
+    ],
+)
+async def test_python_console_pasted_block(
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+    out: str,
+    prompt: str,
+) -> None:
+    """A submitted input runs line by line, as if each line were typed.
+
+    :param text: The submitted input.
+    :param out: What the statements print.
+    :param prompt: The prompt afterwards.
+    """
+    python = PythonConsole({})
+
+    await python.submit(text)
+
+    captured = capsys.readouterr()
+    assert captured.out == out
+    assert not captured.err
+    assert python.prompt == prompt

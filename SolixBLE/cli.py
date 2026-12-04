@@ -1239,6 +1239,17 @@ class PythonConsole:
         except Exception:  # noqa: BLE001  # print it and keep the prompt
             traceback.print_exc()
 
+    async def submit(self, text: str) -> None:
+        """Push each line of a submitted input, as if typed one at a time.
+
+        A pasted block arrives as one input with its newlines in it; fed line
+        by line, a compound statement continues and a blank line ends it.
+
+        :param text: The submitted input, one line or several.
+        """
+        for line in text.split("\n"):
+            await self.push(line)
+
     def reset(self) -> None:
         """Drop a partly typed statement."""
         self._buffer.clear()
@@ -1364,7 +1375,7 @@ async def python_prompt(console: Console, history: Path) -> None:
         console.frames.note(f"{python.prompt}{line}")
         if python.prompt == ">>> " and line.strip() in ("exit()", "quit()"):
             return
-        await python.push(line)
+        await python.submit(line)
 
 
 def configure_logging(log_level: str, bleak_log_level: str) -> None:
