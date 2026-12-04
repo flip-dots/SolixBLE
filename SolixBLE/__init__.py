@@ -4,7 +4,7 @@
 
 """
 
-from .advertisement import capability_from_advertisement
+from .advertisement import capability_from_advertisement, is_anker
 from .device import SolixBLEDevice
 from .devices import (
     C300,
@@ -67,6 +67,7 @@ __all__ = [
     "capability_from_advertisement",
     "device_class_from_advertisement",
     "discover_devices",
+    "is_anker",
     "set_region",
     "UnsupportedNegotiation",
 ]
