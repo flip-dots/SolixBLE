@@ -53,6 +53,7 @@ from SolixBLE.utilities import (
 )
 
 from .const import (
+    CLIENT_DISCONNECT_TIMEOUT,
     DEFAULT_METADATA_INT,
     DEFAULT_METADATA_STRING,
     DISCONNECT_TIMEOUT,
@@ -1258,7 +1259,10 @@ class SolixBLEDevice:
         client = self._client
         self._client = None
         try:
-            await client.disconnect()
+            async with asyncio.timeout(CLIENT_DISCONNECT_TIMEOUT):
+                await client.disconnect()
+        except (BleakError, TimeoutError) as e:
+            _LOGGER.warning(f"Bleak client '{client}' did not disconnect cleanly: {e!r}")
         except Exception:
             _LOGGER.exception(
                 f"Exception raised when disposing of bleak client '{client}'!"

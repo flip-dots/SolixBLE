@@ -4,13 +4,15 @@
 
 """
 
-#: GATT Service UUID for device telemetry. Is subscribable. Handle 17.
+#: GATT Characteristic UUID for device telemetry. Is subscribable. Handle 17.
 UUID_TELEMETRY = "8c850003-0302-41c5-b46e-cf057c562025"
 
-#: GATT Service UUID for sending commands / negotiating.
+#: GATT Characteristic UUID for sending commands / negotiating.
 UUID_COMMAND = "8c850002-0302-41c5-b46e-cf057c562025"
 
-#: GATT Service UUID for identifying Solix/Prime devices (Tested on C300X, C1000, and Prime 160w Charger).
+#: Advertised 16-bit service UUID identifying Solix/Prime devices (Tested on
+#: C300X, C1000, and Prime 160w Charger). The GATT primary service holding the
+#: two characteristics above is ``8c850001-0302-41c5-b46e-cf057c562025``.
 UUID_IDENTIFIER = "0000ff09-0000-1000-8000-00805f9b34fb"
 
 #: GATT Service UUID of devices on the legacy transport (e.g the 767 / F2000).
@@ -43,6 +45,9 @@ RECONNECT_ATTEMPTS_MAX = -1
 #: Time to allow for a re-connect before considering the
 #: device to be disconnected and running state changed callbacks.
 DISCONNECT_TIMEOUT = 120
+
+#: Time to allow an old bleak client to disconnect before giving up on it.
+CLIENT_DISCONNECT_TIMEOUT = 5
 
 #: Time to allow for encryption negotiation before timing out
 NEGOTIATION_TIMEOUT = 90
