@@ -12,12 +12,6 @@ protocols, some accept both older and newer ones, and some only accept the lates
 this often changing with firmware updates and dependent on hardware revision. This page
 details the underlying protocol and the structure that SolixBLE uses to handle this.
 
-.. note::
-
-   A byte-level reference for each device family (frames, negotiation, authorization,
-   commands and telemetry, with real frames decoded field by field) is in the repository's
-   `docs/deep-documentation <https://github.com/flip-dots/SolixBLE/tree/main/docs/deep-documentation>`_.
-
 
 The legacy protocol (Not supported)
 -----------------------------------
