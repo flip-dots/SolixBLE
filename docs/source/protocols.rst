@@ -558,6 +558,8 @@ the payload is reconstructed.
 Next the channel is used to determine what to do with the packet, negotiation
 packets are processed and responses sent under the ``_process_negotiation()`` function, unsupported
 channels are logged and ignored, and supported ones then proceed to the next step.
+Until the client is authorized, ``4822`` and ``4827`` replies on channels ``0x0f`` and ``0x11`` are
+processed as negotiation too (#36).
 
 The encrypted flag then decides whether the packet needs decryption, which is handled by
 the ``_decrypt_payload()`` function.
@@ -583,6 +585,7 @@ and trigger any registered device state update callbacks.
       reasm -- "the joined payload,<br/>once every fragment is in" --> chan
       frag -- no --> chan{"channel?"}
       chan -- "0x01" --> nego["_process_negotiation() -> session.on_reply()<br/>(decrypts if 0x40 is set; see Negotiation flow)"]
+      chan -- "0x0f / 0x11 4822 / 4827<br/>before authorization (#36)" --> nego
       chan -- "not 0x0f / 0x11" --> drop["logged, dropped"]
       chan -- "0x0f / 0x11" --> encq{"encrypted?"}
       encq -- yes --> dec["_decrypt_payload() -> session.decrypt(), once"]
@@ -973,6 +976,10 @@ authorizes the client the same way a direct ``00`` reply would - :py:meth:`conne
 then remembers the token, so a later connection with the same one is
 authorized at once. Firmware that doesn't pair clients answers ``00``
 straight away, and no account or cloud service is involved either way.
+
+On the Prime Charger 250W (A2345) the reply is ``09 a1 1e00``, a 30 second
+window, and the confirmation is a press of the side button (the knob's push),
+as reported in #17.
 
 Pass a stable ``client_token`` so the device recognises the client across
 runs, and register a callback to prompt the user when a press is needed:
