@@ -3,6 +3,7 @@
 .. moduleauthor:: kb1ibt
 """
 
+import logging
 from collections.abc import Callable
 from unittest import mock
 
@@ -74,6 +75,11 @@ SNAPSHOT_C2_DESIGNATED = (
     "ac140401ff0c0000ff0c000000580200000000000001"
     "ad140401ff0c0000ff0c000000580200000000000001"
 )
+
+#: USB C2's record (ab) in two recorded snapshots, before and after its
+#: 300 s countdown ran out: the switch (byte 0) goes from on to off.
+SNAPSHOT_C2_ON = "ab14040100050015000c0000002c0100000000000000"
+SNAPSHOT_C2_OFF = "ab14040000050015000c0000002c0100000000000000"
 
 #: The snapshot's port fault bitmap (a3, a u16 under type 02). Every logged
 #: snapshot carries 0; faults set the bits by hand.
@@ -332,6 +338,8 @@ def test_settings_default_before_any_snapshot() -> None:
     assert device.over_temperature is None
     assert device.usb_c1_fault is None
     assert device.usb_a_fault is None
+    assert device.usb_c1_on is None
+    assert device.usb_a1_a2_on is None
 
 
 @pytest.mark.asyncio
@@ -361,6 +369,53 @@ async def test_snapshot_decodes_settings() -> None:
     assert device.usb_c4_priority == PortPriority.UNSET
     assert device.over_temperature is False
     assert device.usb_a_fault is False
+    assert [
+        device.usb_c1_on,
+        device.usb_c2_on,
+        device.usb_c3_on,
+        device.usb_c4_on,
+        device.usb_a1_a2_on,
+    ] == [True] * 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("record", "on"),
+    [
+        pytest.param(SNAPSHOT_C2_ON, True, id="on"),
+        pytest.param(SNAPSHOT_C2_OFF, False, id="off"),
+    ],
+)
+async def test_snapshot_decodes_port_switch(record: str, on: bool) -> None:  # noqa: FBT001
+    """Byte 0 of a port's record is its on/off switch."""
+    device = PrimeCharger250w(MOCK_BLE_DEVICE)
+    await device._process_session(  # noqa: SLF001
+        msgtype=0xA00,
+        payload=bytes.fromhex(record),
+        encrypted=False,
+    )
+
+    assert device.usb_c2_on is on
+    assert device.usb_c1_on is None
+
+
+@pytest.mark.parametrize(
+    "enum",
+    [
+        pytest.param(ChargingMode, id="charging_mode"),
+        pytest.param(CatalogTheme, id="catalog_theme"),
+        pytest.param(KnobDirection, id="knob_direction"),
+    ],
+)
+def test_unrecognized_value_is_unknown(
+    enum: type[ChargingMode | CatalogTheme | KnobDirection],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value outside the enum reads as UNKNOWN and logs one warning."""
+    with caplog.at_level(logging.WARNING):
+        assert enum(99) is enum.UNKNOWN
+    assert [record.levelname for record in caplog.records] == ["WARNING"]
+    assert "'99'" in caplog.records[0].getMessage()
 
 
 @pytest.mark.asyncio

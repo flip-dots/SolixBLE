@@ -140,6 +140,7 @@ Display status           ✅            ❌            ❌                   ❌
 Display control          ✅            ❌            ❌                   ❌
 Total power out          ❌            ❌            ✅                   ✅
 Port on/off control      ✅            ✅            ❌                   ❌
+Port on/off status       ✅            ❌            ❌                   ❌
 Port protocol control    ✅            ❌            ❌                   ❌
 Timer control            ✅            ✅            ❌                   ❌
 Schedule control         ✅            ❌            ❌                   ❌
