@@ -6,6 +6,7 @@
 import dataclasses
 import logging
 from collections.abc import Callable
+from enum import Enum
 from functools import reduce
 from typing import Any
 from unittest import mock
@@ -14,7 +15,15 @@ import pytest
 
 from SolixBLE import C2000G2
 from SolixBLE.constructs import Packet, PacketCommand, Parameters
+from SolixBLE.devices.c1000g2 import DisplayLanguage, TariffType
+from SolixBLE.devices.c2000g2 import (
+    AcInputState,
+    BmsFault,
+    DeviceEventType,
+    OtaBlockReason,
+)
 from SolixBLE.protocols import EncryptedOuter
+from SolixBLE.states import ChargingStatus
 from tests.const import MOCK_BLE_DEVICE
 from tests.devices.c2000g2 import (
     C421_0009,
@@ -235,6 +244,89 @@ async def test_set_display_plan_out_of_range(change: dict[str, Any]) -> None:
         await device.set_display_plan(dataclasses.replace(current, **change))
 
 
+@pytest.mark.parametrize(
+    "enum",
+    [
+        pytest.param(DisplayLanguage, id="display_language"),
+        pytest.param(TariffType, id="tariff_type"),
+        pytest.param(AcInputState, id="ac_input_state"),
+        pytest.param(BmsFault, id="bms_fault"),
+        pytest.param(DeviceEventType, id="device_event_type"),
+        pytest.param(OtaBlockReason, id="ota_block_reason"),
+    ],
+)
+def test_unrecognized_value_is_unknown(
+    enum: type[Enum],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value outside the enum reads as UNKNOWN and logs one warning.
+
+    :param enum: The enum under test.
+    """
+    with caplog.at_level(logging.WARNING):
+        assert enum(99) is enum["UNKNOWN"]
+    assert [record.levelname for record in caplog.records] == ["WARNING"]
+    assert "'99'" in caplog.records[0].getMessage()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("dc", "fault"),
+    [
+        pytest.param("dc06040000000000", BmsFault.NONE, id="none"),
+        pytest.param("dc060403cc06936a", BmsFault.LOW_BATTERY, id="low_battery"),
+        pytest.param("dc06040acc06936a", BmsFault.DCDC_LINK_DOWN, id="dcdc_link_down"),
+        pytest.param(
+            "dc06040bcc06936a",
+            BmsFault.AC_OUTPUT_SHORT,
+            id="ac_output_short",
+        ),
+        pytest.param("dc06040ccc06936a", BmsFault.AC_OVERLOAD, id="ac_overload"),
+        pytest.param(
+            "dc06040ecc06936a",
+            BmsFault.AC_INVERTER_START_FAIL,
+            id="ac_inverter_start_fail",
+        ),
+    ],
+)
+async def test_memory_switch_error(
+    dc: str,
+    fault: BmsFault,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The output-memory fault code reads as its BmsFault member.
+
+    :param dc: The ``dc`` parameter put into the recorded telemetry.
+    :param fault: The expected fault.
+    """
+    telemetry = C421_0009.replace("dc06040000000000", dc)
+    device = C2000G2(MOCK_BLE_DEVICE)
+    await device._process_telemetry(  # noqa: SLF001
+        Parameters.parse(bytes.fromhex(telemetry)),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        assert device.memory_switch_error is fault
+    assert not caplog.records
+
+
+@pytest.mark.asyncio
+async def test_firmware_update_reads_unknown_quietly(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """During a firmware update the main battery's status reads UNKNOWN, unlogged."""
+    telemetry = C421_0009.replace("a30e0400", "a30e0405")
+    device = C2000G2(MOCK_BLE_DEVICE)
+    await device._process_telemetry(  # noqa: SLF001
+        Parameters.parse(bytes.fromhex(telemetry)),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        assert device.charging_status_main is ChargingStatus.UNKNOWN
+    assert device.firmware_updating
+    assert not caplog.records
+
+
 @pytest.mark.asyncio
 async def test_connects_with_its_recorded_negotiation(
     fake_time: None,  # noqa: ARG001
@@ -266,3 +358,30 @@ async def test_connects_with_its_recorded_negotiation(
     assert device.serial_number == RECORDED_SERIAL
     assert device.serial_number_expansion == RECORDED_EXPANSION_SERIAL
     assert set(mock_bluetooth.write_responses) == {False}
+
+
+@pytest.mark.asyncio
+async def test_request_takes_a_reply_sent_during_the_write(
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+    pin_shared_secret: Callable[[bytes, bytes], None],
+) -> None:
+    """A reply that arrives before the request's write returns still answers it."""
+    pin_shared_secret(DEVICE_POINT_A1783, SHARED_SECRET_A1783)
+    device = C2000G2(MOCK_BLE_DEVICE)
+    subscribe_reply = [bytes.fromhex(fragment) for fragment in SUBSCRIBE_REPLY_A1783]
+
+    async with MockDevice() as mock_bluetooth:
+        for response in NEGOTIATION_RESPONSES_A1783:
+            mock_bluetooth.expect_ordered(None, [bytes.fromhex(response)])
+        mock_bluetooth.expect_ordered(None, subscribe_reply)
+        mock_bluetooth.expect_ordered(None)
+        assert await device.connect()
+
+        # MockDevice answers from inside the write of the 4100 poll
+        mock_bluetooth.expect_ordered(None, subscribe_reply)
+        parameters = await device.get_status_update()
+        mock_bluetooth.check_assertions()
+
+    assert RECORDED_SERIAL.encode() in parameters["a2"].value

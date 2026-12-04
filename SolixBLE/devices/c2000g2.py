@@ -4,6 +4,7 @@
 
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,13 +37,13 @@ from SolixBLE.constructs import (
 from SolixBLE.devices.c1000g2 import (
     A3_STATUS,
     A4_SETTINGS,
-    A5_BATTERY,
     C1000G2,
     CMD_AC_OUTPUT,
     CMD_SUBSCRIBE,
     CMD_SYSTEM,
     PARAMETERS_SUBSCRIBE,
     VERSION_QUAD,
+    WORK_STATUS_UPDATING,
     epoch_to_local,
 )
 from SolixBLE.devices.c2000g2_summary import SUMMARY_MAPS
@@ -70,9 +71,17 @@ class AcInputState(Enum):
     #: at its discharge floor.
     AUTO_OFF = 2
 
+    @classmethod
+    def _missing_(cls, value: object) -> "AcInputState":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected AC input state '{value}'. Returning AcInputState.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class BmsFault(Enum):
-    """A battery fault reported by the device."""
+    """A battery or AC output fault reported by the device."""
 
     #: The fault is unknown.
     UNKNOWN = -1
@@ -106,6 +115,26 @@ class BmsFault(Enum):
 
     #: Discharge MOSFET fault.
     DISCHARGE_MOS = 9
+
+    #: The link to the DC-DC converter is down.
+    DCDC_LINK_DOWN = 10
+
+    #: AC output short circuit.
+    AC_OUTPUT_SHORT = 11
+
+    #: AC output overload.
+    AC_OVERLOAD = 12
+
+    #: The AC inverter failed to start.
+    AC_INVERTER_START_FAIL = 14
+
+    @classmethod
+    def _missing_(cls, value: object) -> "BmsFault":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected BMS fault '{value}'. Returning BmsFault.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class DeviceEventType(Enum):
@@ -141,6 +170,14 @@ class DeviceEventType(Enum):
     #: The AC grid was lost.
     GRID_LOSS = 0x59
 
+    @classmethod
+    def _missing_(cls, value: object) -> "DeviceEventType":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected device event '{value}'. Returning DeviceEventType.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class OtaBlockReason(Enum):
     """Why the device would refuse a firmware update."""
@@ -156,6 +193,14 @@ class OtaBlockReason(Enum):
 
     #: The battery level can't be read, and mains must be plugged in.
     CONNECT_AC = 4
+
+    @classmethod
+    def _missing_(cls, value: object) -> "OtaBlockReason":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected OTA block reason '{value}'. Returning OtaBlockReason.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -265,24 +310,9 @@ MSGTYPE_EVENT_PUSH = 0x403
 MSGTYPE_OTA_STATUS = 0x489
 MSGTYPE_SUMMARY = 0x490
 
-#: Work status while a firmware update runs; absent from ChargingStatus.
-WORK_STATUS_UPDATING = 5
-
 #: Watt-hours per kWh, and the kWh digits the 0.1 Wh energy counters carry.
 WH_PER_KWH = 1000.0
 KWH_DIGITS = 4
-
-
-def _charging_status(code: int) -> ChargingStatus:
-    """Map a flow code to a charging status.
-
-    :param code: The device's flow code.
-    :returns: The status, or UNKNOWN for a code outside the enum.
-    """
-    try:
-        return ChargingStatus(code)
-    except ValueError:
-        return ChargingStatus.UNKNOWN
 
 
 class C2000G2(C1000G2):
@@ -304,6 +334,14 @@ class C2000G2(C1000G2):
        names. The post can't be requested, and the device sends it only
        after it has reached the vendor cloud, so a unit kept off the network
        may never post one.
+
+    .. note::
+       Ultrafast AC charging (:meth:`turn_ac_fast_charge_on`,
+       :attr:`ac_fast_charge_enabled`) is a firmware feature this model does
+       not expose to the user: neither the app nor the screen has a switch for
+       it. Turned on, it lifts the AC charge limit to the unit's maximum;
+       turning Battery-Only Power on, a time-of-use period or a reboot turns
+       it back off.
     """
 
     _OUTER_HINT = EncryptedOuter
@@ -365,15 +403,11 @@ class C2000G2(C1000G2):
 
         :returns: Charging status, or UNKNOWN if there is no data.
         """
-        battery = self._tag("a5", A5_BATTERY)
-        if battery is None:
-            return ChargingStatus.UNKNOWN
-
-        code: int = battery.charge_discharge_status
+        status = super().charging_status
         expansion = self._expansion()
-        if code == 0 and expansion is not None:
-            code = expansion.charge_discharge_status
-        return _charging_status(code)
+        if status is ChargingStatus.IDLE and expansion is not None:
+            return ChargingStatus(expansion.charge_discharge_status)
+        return status
 
     @property
     def charging_status_main(self) -> ChargingStatus:
@@ -384,15 +418,12 @@ class C2000G2(C1000G2):
 
            Follows the main battery's current (0.3 A for about 2 s), so it
            lags :attr:`charging_status` by 2-3 s and reads IDLE while the
-           expansion battery carries the load. A firmware update puts it in a
-           state outside the enum; see :attr:`firmware_updating`.
+           expansion battery carries the load. It reads UNKNOWN while a
+           firmware update runs; see :attr:`firmware_updating`.
 
         :returns: Charging status, or UNKNOWN if there is no data.
         """
-        status = self._tag("a3", A3_STATUS)
-        if status is None:
-            return ChargingStatus.UNKNOWN
-        return _charging_status(status.work_status)
+        return super().charging_status_main
 
     @property
     def firmware_updating(self) -> bool | None:
@@ -442,10 +473,7 @@ class C2000G2(C1000G2):
         fault = self._tag("dc", DC_FAULT)
         if fault is None:
             return BmsFault.UNKNOWN
-        try:
-            return BmsFault(fault.fault)
-        except ValueError:
-            return BmsFault.UNKNOWN
+        return BmsFault(fault.fault)
 
     @property
     def memory_switch_error_time(self) -> datetime | None:
@@ -560,10 +588,7 @@ class C2000G2(C1000G2):
         settings = self._tag("a4", A4_SETTINGS)
         if settings is None or settings.flags is None:
             return AcInputState.UNKNOWN
-        try:
-            return AcInputState(settings.flags.flags.ac_input_state)
-        except ValueError:
-            return AcInputState.UNKNOWN
+        return AcInputState(settings.flags.flags.ac_input_state)
 
     ############
     # Settings #
@@ -831,8 +856,14 @@ class C2000G2(C1000G2):
         :raises TimeoutError: If no response from device.
         :returns: The reply's payload.
         """
-        await self._send_command(message, PARAMETERS_SUBSCRIBE)
-        payload = await self._listen_for_packet(Channel.SESSION, response)
+        # Listen before sending, as the reply can arrive before the write returns
+        reply = asyncio.create_task(self._listen_for_packet(Channel.SESSION, response))
+        await asyncio.sleep(0)
+        try:
+            await self._send_command(message, PARAMETERS_SUBSCRIBE)
+            payload = await reply
+        finally:
+            reply.cancel()
         if not payload:
             msg = "Timed out waiting for payload!"
             raise TimeoutError(msg)
@@ -935,10 +966,7 @@ class C2000G2(C1000G2):
         :param parameters: The event's parameters.
         """
         code = self._parameter(parameters, "a2", EVENT_CODE)
-        try:
-            event = DeviceEventType(code)
-        except ValueError:
-            event = DeviceEventType.UNKNOWN
+        event = DeviceEventType.UNKNOWN if code is None else DeviceEventType(code)
 
         start = end = None
         battery_percentage = None
@@ -967,10 +995,7 @@ class C2000G2(C1000G2):
             self._ota_allowed = bool(allowed)
         reason = self._parameter(parameters, "a3", Int8ub)
         if reason is not None:
-            try:
-                self._ota_block_reason = OtaBlockReason(reason)
-            except ValueError:
-                self._ota_block_reason = OtaBlockReason.UNKNOWN
+            self._ota_block_reason = OtaBlockReason(reason)
 
     @staticmethod
     def _parameter(parameters: ParameterDict, key: str, field: Struct) -> int | None:
