@@ -3,7 +3,9 @@
 .. moduleauthor:: kb1ibt
 """
 
+import logging
 from collections.abc import Callable
+from enum import Enum
 
 import pytest
 
@@ -509,6 +511,13 @@ async def test_keep_alive_requests_snapshot_then_stream(
             id="high_power_2",
         ),
         pytest.param(
+            "set_charging_mode",
+            [ChargingMode.SMART_DYNAMIC],
+            "4206",
+            "a10121a203020000",
+            id="smart_dynamic_before_snapshot",
+        ),
+        pytest.param(
             "set_clock_format",
             [ClockFormat.HOUR_12],
             "4210",
@@ -611,6 +620,84 @@ async def test_display_byte_commands(  # noqa: PLR0913, PLR0917
     assert PacketCommand.build(packet).hex() == "4205"
     payload = device._decrypt_payload(packet.payload_bytes).hex()  # noqa: SLF001
     assert payload == "a10121a20201" + sent + TIMESTAMP_TRAILER
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stored", "arguments", "sent"),
+    [
+        # The bench unit's Smart Dynamic with sub-mode index 1 stored
+        pytest.param(
+            "0001",
+            [ChargingMode.SMART_DYNAMIC],
+            "0001",
+            id="smart_dynamic_keeps_submode",
+        ),
+        pytest.param(
+            "0002",
+            [ChargingMode.HIGH_POWER],
+            "0102",
+            id="high_power_keeps_submode",
+        ),
+        pytest.param(
+            "0002",
+            [ChargingMode.HIGH_POWER, ChargingSubmode.MODE_1],
+            "0100",
+            id="high_power_given_submode",
+        ),
+    ],
+)
+async def test_charging_mode_keeps_stored_submode(  # noqa: PLR0913, PLR0917
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+    stored: str,
+    arguments: list[object],
+    sent: str,
+) -> None:
+    """4206 resends the stored sub-mode unless one is given."""
+    device = PrimeChargingStation240w(MOCK_BLE_DEVICE)
+    device._KEEP_ALIVE_INTERVAL = None  # noqa: SLF001
+
+    async with MockDevice() as mock_bluetooth:
+        for responses in NEGOTIATION_RESPONSES_SOLIX.values():
+            mock_bluetooth.expect_ordered(
+                None,
+                [bytes.fromhex(response) for response in responses],
+            )
+        mock_bluetooth.expect_ordered(None)
+        assert await device.connect()
+        await device._process_session(  # noqa: SLF001
+            msgtype=0xA00,
+            payload=bytes.fromhex("ae0304" + stored),
+            encrypted=False,
+        )
+        mock_bluetooth.expect_ordered(None)
+        await device.set_charging_mode(*arguments)
+
+    packet = Packet.parse(mock_bluetooth.writes[-1])
+    assert PacketCommand.build(packet).hex() == "4206"
+    payload = device._decrypt_payload(packet.payload_bytes).hex()  # noqa: SLF001
+    assert payload == "a10121a20302" + sent + TIMESTAMP_TRAILER
+
+
+@pytest.mark.parametrize(
+    "enum",
+    [
+        pytest.param(ChargingMode, id="charging_mode"),
+        pytest.param(ChargingSubmode, id="charging_submode"),
+        pytest.param(AcLightMode, id="ac_light_mode"),
+    ],
+)
+def test_unrecognized_value_is_unknown(
+    enum: type[Enum],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A value outside the enum reads as UNKNOWN and logs one warning."""
+    with caplog.at_level(logging.WARNING):
+        assert enum(99) is enum["UNKNOWN"]
+    assert [record.levelname for record in caplog.records] == ["WARNING"]
+    assert "'99'" in caplog.records[0].getMessage()
 
 
 @pytest.mark.asyncio

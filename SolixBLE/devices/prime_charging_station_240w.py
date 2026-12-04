@@ -3,6 +3,7 @@
 .. moduleauthor:: kb1ibt
 """
 
+import logging
 from enum import Enum
 
 from construct import (  # type: ignore[import-untyped]  # construct ships no type stubs
@@ -40,6 +41,8 @@ from SolixBLE.states import (
     PortStatus,
     PortTimer,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 #: The wire index the port commands take for each switchable port. The two
 #: USB A ports have no switch.
@@ -108,6 +111,14 @@ class ChargingMode(Enum):
     #: The app's High-Power mode, with a sub-mode.
     HIGH_POWER = 1
 
+    @classmethod
+    def _missing_(cls, value: object) -> "ChargingMode":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging mode '{value}'. Returning ChargingMode.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class ChargingSubmode(Enum):
     """The sub-mode of the High-Power charging mode.
@@ -155,6 +166,15 @@ class ChargingSubmode(Enum):
     #: The app's Mode 3.
     MODE_3 = 2
 
+    @classmethod
+    def _missing_(cls, value: object) -> "ChargingSubmode":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging sub-mode '{value}'. "
+            "Returning ChargingSubmode.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class AcLightMode(Enum):
     """The mode of the indicator light on the AC outlets."""
@@ -167,6 +187,14 @@ class AcLightMode(Enum):
 
     #: The light is dimmed.
     SLEEP = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> "AcLightMode":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected AC light mode '{value}'. Returning AcLightMode.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class PrimeChargingStation240w(PrimeDevice):
@@ -189,9 +217,6 @@ class PrimeChargingStation240w(PrimeDevice):
 
     #: The plain outer when no advertisement says otherwise; see the class note.
     _OUTER_HINT: type[Outer] = PlainOuter
-
-    #: Write without response, as the app writes every packet to this station.
-    _COMMAND_WRITE_RESPONSE = False
 
     #: The plain outer's client id, whose first 16 bytes also key the legacy
     #: confer; the station has been run with this one.
@@ -593,10 +618,7 @@ class PrimeChargingStation240w(PrimeDevice):
         if display is None:
             return ClockTheme.UNKNOWN
 
-        try:
-            return ClockTheme(display.theme)
-        except ValueError:
-            return ClockTheme.UNKNOWN
+        return ClockTheme(display.theme)
 
     @property
     def display_mode(self) -> LightStatus:
@@ -633,10 +655,7 @@ class PrimeChargingStation240w(PrimeDevice):
         if charging_mode is None:
             return ChargingMode.UNKNOWN
 
-        try:
-            return ChargingMode(charging_mode.mode)
-        except ValueError:
-            return ChargingMode.UNKNOWN
+        return ChargingMode(charging_mode.mode)
 
     @property
     def charging_submode(self) -> ChargingSubmode | None:
@@ -648,10 +667,7 @@ class PrimeChargingStation240w(PrimeDevice):
         if charging_mode is None or charging_mode.mode != ChargingMode.HIGH_POWER.value:
             return None
 
-        try:
-            return ChargingSubmode(charging_mode.submode)
-        except ValueError:
-            return ChargingSubmode.UNKNOWN
+        return ChargingSubmode(charging_mode.submode)
 
     @property
     def firmware_updating(self) -> bool | None:
@@ -688,10 +704,7 @@ class PrimeChargingStation240w(PrimeDevice):
 
         :returns: Clock format or unknown if no snapshot has been received.
         """
-        try:
-            return ClockFormat(self._snapshot_int("b4"))
-        except ValueError:
-            return ClockFormat.UNKNOWN
+        return ClockFormat(self._snapshot_int("b4"))
 
     @property
     def light_mode(self) -> AcLightMode:
@@ -702,10 +715,7 @@ class PrimeChargingStation240w(PrimeDevice):
 
         :returns: Light mode or unknown if no snapshot has been received.
         """
-        try:
-            return AcLightMode(self._snapshot_int("b5"))
-        except ValueError:
-            return AcLightMode.UNKNOWN
+        return AcLightMode(self._snapshot_int("b5"))
 
     @property
     def over_temperature(self) -> bool | None:
@@ -1058,12 +1068,14 @@ class PrimeChargingStation240w(PrimeDevice):
     async def set_charging_mode(
         self,
         mode: ChargingMode,
-        submode: ChargingSubmode = ChargingSubmode.MODE_1,
+        submode: ChargingSubmode | None = None,
     ) -> None:
         """Set how the station shares its output between its ports.
 
         :param mode: The charging mode.
         :param submode: The High-Power sub-mode; see :class:`ChargingSubmode`.
+            None keeps the sub-mode the station has stored (Mode 1 before
+            any snapshot).
         :raises ValueError: If the mode or the sub-mode is unknown.
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
@@ -1071,11 +1083,16 @@ class PrimeChargingStation240w(PrimeDevice):
         if mode is ChargingMode.UNKNOWN or submode is ChargingSubmode.UNKNOWN:
             msg = f"Cannot set charging mode {mode} with sub-mode {submode}"
             raise ValueError(msg)
+        if submode is None:
+            stored = self._snapshot_struct("ae", CHARGING_MODE)
+            code = ChargingSubmode.MODE_1.value if stored is None else stored.submode
+        else:
+            code = submode.value
         await self._send_command(
             CMD_CHARGING_MODE,
             PARAMETERS_CHARGING_MODE,
             mode=mode.value,
-            submode=submode.value,
+            submode=code,
         )
 
     async def set_clock_format(self, clock_format: ClockFormat) -> None:
