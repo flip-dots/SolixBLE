@@ -32,7 +32,8 @@ Finding a device
 
 Anker power stations can be automatically detected by the 
 :py:meth:`discover_devices() <SolixBLE.discover_devices>`
-method which looks for one of
+method which keeps every device whose scan result passes
+:py:func:`is_anker() <SolixBLE.is_anker>`: the Anker ``0xffff`` record, or one of
 :py:attr:`UUID_IDENTIFIERS <SolixBLE.const.UUID_IDENTIFIERS>`
 among the advertised service UUIDs. This method returns a list of
 `BLEDevice`_, each of which have been detected as Solix power stations.

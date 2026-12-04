@@ -11,7 +11,8 @@ import sys
 # Allows for reading and writing to the console at the same time
 # pip3 install aioconsole
 from aioconsole import ainput
-from bleak import BLEDevice
+from bleak import BleakScanner, BLEDevice
+from bleak.backends.scanner import AdvertisementData
 
 from SolixBLE import (
     C300,
@@ -29,7 +30,7 @@ from SolixBLE import (
     Solarbank2,
     Solarbank3,
     SolixBLEDevice,
-    discover_devices,
+    is_anker,
 )
 
 MODELS = {
@@ -67,20 +68,38 @@ async def prompt_debug_mode():
             break
 
 
-async def prompt_select_device(devices: list[BLEDevice]) -> SolixBLEDevice:
+async def find_devices() -> list[tuple[BLEDevice, AdvertisementData]]:
+    """
+    Scan for Anker devices, keeping each one's advertisement.
+
+    The advertisement tells the device class which protocol the device speaks.
+
+    :returns: List of discovered power stations and their advertisements.
+    """
+    found = await BleakScanner.discover(timeout=5, return_adv=True)
+    return [
+        (device, advertisement)
+        for device, advertisement in found.values()
+        if is_anker(advertisement)
+    ]
+
+
+async def prompt_select_device(
+    devices: list[tuple[BLEDevice, AdvertisementData]],
+) -> SolixBLEDevice:
     """
     Prompt the user to select the device and model they want to connect to.
 
-    :param devices: List of discovered power stations.
+    :param devices: List of discovered power stations and their advertisements.
     :returns: Selected power station with initialized class.
     """
 
     # Get Bluetooth device
     print("Which device would you like to connect to?")
     for i in range(1, len(devices) + 1):
-        device = devices[i - 1]
+        device, _ = devices[i - 1]
         print(f"""{i}. "{device.name}"  ({device.address}) """)
-    ble_device = devices[int(await ainput("> ")) - 1]
+    ble_device, advertisement = devices[int(await ainput("> ")) - 1]
 
     # Get model/class of device
     print("What model is this device?")
@@ -91,7 +110,7 @@ async def prompt_select_device(devices: list[BLEDevice]) -> SolixBLEDevice:
     device_class = model_values[int(await ainput("> ")) - 1]
 
     # Return instantiated device
-    return device_class(ble_device)
+    return device_class(ble_device, advertisement)
 
 
 async def main():
@@ -110,11 +129,11 @@ async def main():
     await prompt_debug_mode()
 
     # Find power stations
-    devices: list[BLEDevice] = []
+    devices: list[tuple[BLEDevice, AdvertisementData]] = []
     while not devices:
 
         print("Looking for power station...")
-        devices = await discover_devices()
+        devices = await find_devices()
         if not devices:
             print("No devices found! Trying again...")
 
