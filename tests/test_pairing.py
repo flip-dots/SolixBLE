@@ -9,6 +9,7 @@ import pytest
 
 from SolixBLE import PrimeCharger160w
 from SolixBLE.constructs import Negotiation
+from SolixBLE.protocols.ecdh import STATUS_OK
 from tests.const import MOCK_BLE_DEVICE, NEGOTIATION_RESPONSES_PRIME
 from tests.helpers import MockDevice, install_session_keys, negotiation_steps_through
 
@@ -25,6 +26,33 @@ GRANT_4827_FRAME = "ff091b000301014827f60b45600839b2c171b33dc5790ed64ae329"
 
 #: 4001, 4003, 4029, 4005, 4021, 4022, 4027 - nothing resent while waiting.
 WRITES_THROUGH_4027 = 7
+
+#: The recorded 4822 and 4827 replies with the same ciphertext on the session
+#: channel (pattern 03000f, as in #36) and on the app channel (030111).
+SESSION_CHANNEL_REPLIES = {
+    "03000f": {
+        "ff091b000300014822f60b45600839b2c171b33dc5790ed64ae32d": (
+            "ff091b0003000f4822f60b45600839b2c171b33dc5790ed64ae323"
+        ),
+        "ff091b000300014827f60b45600839b2c171b33dc5790ed64ae328": (
+            "ff091b0003000f4827f60b45600839b2c171b33dc5790ed64ae326"
+        ),
+    },
+    "030111": {
+        "ff091b000300014822f60b45600839b2c171b33dc5790ed64ae32d": (
+            "ff091b000301114822f60b45600839b2c171b33dc5790ed64ae33c"
+        ),
+        "ff091b000300014827f60b45600839b2c171b33dc5790ed64ae328": (
+            "ff091b000301114827f60b45600839b2c171b33dc5790ed64ae339"
+        ),
+    },
+}
+
+#: GRANT_4827_FRAME on patterns 03000f and 030111.
+SESSION_CHANNEL_GRANT_FRAMES = {
+    "03000f": "ff091b0003000f4827f60b45600839b2c171b33dc5790ed64ae326",
+    "030111": "ff091b000301114827f60b45600839b2c171b33dc5790ed64ae339",
+}
 
 
 @pytest.mark.asyncio
@@ -86,6 +114,70 @@ async def test_pairing_window_expiry_fails_the_connect(
         mock_bluetooth.check_assertions()
 
     # Nothing resent while waiting out the window either
+    assert len(mock_bluetooth.writes) == WRITES_THROUGH_4027
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pattern", ["03000f", "030111"])
+async def test_session_channel_negotiation(
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+    pattern: str,
+) -> None:
+    """On the session and app channels, ``4822`` and ``4827`` reach the negotiation."""
+    replies = SESSION_CHANNEL_REPLIES[pattern]
+    device = PrimeCharger160w(MOCK_BLE_DEVICE)
+    async with MockDevice() as mock_bluetooth:
+        for expected, responses in NEGOTIATION_RESPONSES_PRIME.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(expected),
+                [
+                    bytes.fromhex(replies.get(response, response))
+                    for response in responses
+                ],
+            )
+        assert await device.connect()
+        assert device.negotiated
+        mock_bluetooth.check_assertions()
+
+    assert device.announcement is not None
+    assert device.announcement.registration_status == STATUS_OK
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pattern", ["03000f", "030111"])
+async def test_session_channel_grant_authorizes(
+    fake_time: None,  # noqa: ARG001
+    fast_sleep: None,  # noqa: ARG001
+    fast_timeouts: None,  # noqa: ARG001
+    pattern: str,
+) -> None:
+    """A grant on the session or app channel authorizes the waiting client."""
+    device = PrimeCharger160w(MOCK_BLE_DEVICE)
+    confirmation_requested = asyncio.Event()
+    device.add_pairing_callback(confirmation_requested.set)
+
+    async with MockDevice() as mock_bluetooth:
+        for sent, responses in negotiation_steps_through(
+            NEGOTIATION_RESPONSES_PRIME,
+            stop_after=Negotiation.GET_AES_KEY,
+        ):
+            mock_bluetooth.expect_ordered(sent, responses)
+        mock_bluetooth.expect_ordered(response=[bytes.fromhex(CONFIRM_4827_FRAME)])
+
+        async def push_grant_after_callback() -> None:
+            await confirmation_requested.wait()
+            await mock_bluetooth.send_data(
+                [bytes.fromhex(SESSION_CHANNEL_GRANT_FRAMES[pattern])],
+            )
+
+        pusher = asyncio.create_task(push_grant_after_callback())
+        assert await device.connect()
+        await pusher
+
+    assert device.announcement is not None
+    assert device.announcement.registration_status == STATUS_OK
     assert len(mock_bluetooth.writes) == WRITES_THROUGH_4027
 
 

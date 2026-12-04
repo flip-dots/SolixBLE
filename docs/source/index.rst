@@ -45,12 +45,12 @@ Battery health          ❌        ✅          ✅        ✅        ✅       
 Temperature             ✅        ✅          ✅        ✅        ✅         ✅           ✅      ✅
 Total Power In          ✅        ✅          ✅        ✅        ❌         ❌           ✅      ✅
 Total Power Out         ✅        ✅          ✅        ✅        ✅         ❌           ✅      ✅
-AC on/off control       ✅        N/A         ✅        ✅        ✅         ❌           ✅      ✅
+AC on/off control       ✅        N/A         ✅        ✅        ✅         ✅           ✅      ✅
 AC Power in             ✅        N/A         ✅        ✅        ✅         ✅           ✅      ✅
 AC Power out            ✅        N/A         ✅        ✅        ✅         ✅           ✅      ✅
 AC on/off state         ✅        N/A         ✅        ✅        ✅         ❌           ✅      ✅
 AC Timer                ✅        N/A         ✅        ✅        ❌         ❌           ✅      ❌
-DC on/off control       ✅        ✅          ✅        ✅        ✅         ❌           ✅      ✅
+DC on/off control       ✅        ✅          ✅        ✅        ✅         ✅           ✅      ✅
 DC Power in             ✅        ✅          ✅        ✅        ✅         ✅           ✅      ✅
 DC Power out            ✅        ✅          ❌        ✅        ✅         ✅           ✅      ✅
 DC Power in status      ✅        ✅          ❌        ❌        ✅         ❌           ✅      ❌
@@ -58,9 +58,9 @@ DC Power out status     ✅        ❌          ❌        ✅        ✅       
 DC Timer                ✅        ✅          ❌        ❌        ❌         ❌           ✅      ❌
 USB Power out           ✅        ✅          ✅        ✅        ✅         ✅           ✅      ✅
 USB Port status         ✅        ✅          ❌        ❌        ✅         ❌           ✅      ✅
-Light control           ✅        ✅          ✅        ✅        ❌         ❌           ✅      ❌
+Light control           ✅        ✅          ✅        ✅        ❌         ✅           ✅      ❌
 Light status            ✅        ✅          ❌        ❌        N/A        ❌           ✅      ❌
-Display on/off control  ✅        ✅          ✅        ✅        ❌         ❌           ✅      ❌
+Display on/off control  ✅        ✅          ✅        ✅        ❌         ✅           ✅      ❌
 Display on/off status   ❌        ✅          ❌        ❌        ❌         ❌           ✅      ❌
 Display brightness ctrl ✅        ✅          ✅        ✅        ❌         ❌           ✅      ❌
 Display brightness stat ❌        ✅          ❌        ❌        ❌         ❌           ✅      ❌
@@ -73,7 +73,7 @@ Expansion percentage    N/A       N/A         N/A      ✅        N/A       ✅ 
 Expansion health        N/A       N/A         N/A      ✅        N/A       ✅           ✅      ❌
 Expansion firmware      N/A       N/A         N/A      ✅        N/A       ✅           ✅      ✅
 Expansion num           N/A       N/A         N/A      ✅        N/A       ✅           ✅      ❌
-Polled status updates   ✅        ❌          ✅        ✅        ❌         ❌           ✅      ❌
+Polled status updates   ✅        ❌          ✅        ✅        ❌         ✅           ✅      ❌
 ======================= ======== ========== ========= ========= ========= ============ ====== ======
 
 
@@ -133,26 +133,26 @@ Expansion battery serial number     ❌           ❌
 Prime charger support
 ---------------------
 
-======================= ============= ============= ===================
-Parameter               250w (A2345)  160w (A2687)  MagGo 3in1 (A25X7)
-======================= ============= ============= ===================
-Display status           ✅            ❌            ❌
-Display control          ✅            ❌            ❌
-Total power out          ❌            ❌            ✅
-Port on/off control      ✅            ✅            ❌
-Port protocol control    ✅            ❌            ❌
-Timer control            ✅            ✅            ❌
-Schedule control         ✅            ❌            ❌
-Individual port status   ✅            ✅            ✅
-Individual port voltage  ✅            ✅            ❌
-Individual port current  ✅            ✅            ❌
-Individual port power    ✅            ✅            ✅
-Port fault status        ✅            ❌            ❌
-Charging mode control    ✅            ❌            ❌
-Temperature              ❌            ❌            ❌
-Firmware version         ✅            ❌            ❌
-Serial number            ✅            ❌            ❌
-======================= ============= ============= ===================
+======================= ============= ============= =================== =========================
+Parameter               250w (A2345)  160w (A2687)  MagGo 3in1 (A25X7)  150w Charge Base (A1903)
+======================= ============= ============= =================== =========================
+Display status           ✅            ❌            ❌                   ❌
+Display control          ✅            ❌            ❌                   ❌
+Total power out          ❌            ❌            ✅                   ✅
+Port on/off control      ✅            ✅            ❌                   ❌
+Port protocol control    ✅            ❌            ❌                   ❌
+Timer control            ✅            ✅            ❌                   ❌
+Schedule control         ✅            ❌            ❌                   ❌
+Individual port status   ✅            ✅            ✅                   ✅
+Individual port voltage  ✅            ✅            ❌                   ✅
+Individual port current  ✅            ✅            ❌                   ✅
+Individual port power    ✅            ✅            ✅                   ✅
+Port fault status        ✅            ❌            ❌                   ❌
+Charging mode control    ✅            ❌            ❌                   ❌
+Temperature              ❌            ❌            ❌                   ❌
+Firmware version         ✅            ❌            ❌                   ✅
+Serial number            ✅            ❌            ❌                   ✅
+======================= ============= ============= =================== =========================
 
 
 Prime power bank support
