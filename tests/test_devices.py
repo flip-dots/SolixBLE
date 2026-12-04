@@ -23,6 +23,7 @@ from SolixBLE import (
     MagGo3in1,
     PortOverload,
     PortStatus,
+    PrimeChargeBase150w,
     PrimeCharger160w,
     PrimeCharger250w,
     PrimeDevice,
@@ -257,8 +258,11 @@ from tests.helpers import MockDevice, install_session_keys
                 "serial_number": "APCDK961F37400290",
                 "part_number": "A1763",
                 "temperature": 23,
+                "temperature_unit": TemperatureUnit.CELSIUS,
                 "battery_percentage": 100,
                 "battery_health": 100,
+                "charging_status": ChargingStatus.IDLE,
+                "charging_status_main": ChargingStatus.IDLE,
                 "power_out": 0,
                 "ac_power_in": 0,
                 "ac_output": PortStatus.NOT_CONNECTED,
@@ -357,8 +361,11 @@ from tests.helpers import MockDevice, install_session_keys
                 "serial_number": "APCDK960G16100390",
                 "part_number": "A1763",
                 "temperature": 36,
+                "temperature_unit": TemperatureUnit.CELSIUS,
                 "battery_percentage": 57,
                 "battery_health": 100,
+                "charging_status": ChargingStatus.IDLE,
+                "charging_status_main": ChargingStatus.IDLE,
                 "ac_output": PortStatus.NOT_CONNECTED,
                 "ac_power_in": 0,
                 "ac_power_out": 0,
@@ -1097,6 +1104,31 @@ from tests.helpers import MockDevice, install_session_keys
             },
             id="f2600_solar_discharging",
         ),
+        # Anker Prime Charging Base 150w
+        pytest.param(
+            PrimeChargeBase150w,
+            "a10131a20e04015d001800df000008ffffffffa30e0401320001000500ff00ffffffffa409040132000100050000a5080401d3002400f702a60302e003fe05033bfb0b6b",
+            {
+                "usb_port_c1": PortStatus.OUTPUT,
+                "usb_c1_current": 2.4,
+                "usb_c1_power": 22.3,
+                "usb_c1_voltage": 9.3,
+                "usb_port_c2": PortStatus.OUTPUT,
+                "usb_c2_current": 0.1,
+                "usb_c2_power": 0.5,
+                "usb_c2_voltage": 5.0,
+                "usb_port_a1": PortStatus.OUTPUT,
+                "usb_a1_current": 0.1,
+                "usb_a1_power": 0.5,
+                "usb_a1_voltage": 5.0,
+                "dock_status": PortStatus.OUTPUT,
+                "dock_voltage": 21.1,
+                "dock_current": 3.6,
+                "dock_power": 75.9,
+                "power_out": 99.2,
+            },
+            id="prime_charge_base_150w",
+        ),
     ],
 )
 async def test_values(
@@ -1593,10 +1625,7 @@ async def test_telemetry_packet_processing(  # noqa: PLR0913, PLR0917
         for packet in packets:
             await mock_bluetooth.send_data([bytes.fromhex(packet)])
 
-    device_parameters = (
-        device._data.to_str(verbose=False)
-        if device._data else None
-    )
+    device_parameters = device._data.to_str(verbose=False) if device._data else None
 
     assert parameters == device_parameters, "Parameters do not match expected!"
 
@@ -1674,8 +1703,8 @@ async def test_generic_packet_processing(  # noqa: PLR0913, PLR0917
                 await mock_bluetooth.send_data([bytes.fromhex(packet)])
 
             for expected_log_entry in expected_logs:
-                assert (
-                    expected_log_entry in str(caplog.text)
+                assert expected_log_entry in str(
+                    caplog.text
                 ), f"Expected to find '{expected_log_entry}' in logs but it was not found!"
 
 

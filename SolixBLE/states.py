@@ -4,8 +4,13 @@
 
 """
 
+from __future__ import annotations
+
+import logging
 from dataclasses import dataclass
 from enum import Enum
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class PortStatus(Enum):
@@ -24,7 +29,7 @@ class PortStatus(Enum):
     INPUT = 2
 
     @classmethod
-    def from_input_only(cls, value: int) -> "PortStatus":
+    def from_input_only(cls, value: int) -> PortStatus:
         """Build a status for a port that only supports being an input."""
 
         # If it would be an output (i.e 1) set it to input (i.e 2).
@@ -32,6 +37,14 @@ class PortStatus(Enum):
             value = PortStatus.INPUT.value
 
         return cls(value)
+
+    @classmethod
+    def _missing_(cls, value: object) -> PortStatus:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected port status '{value}'. Returning PortStatus.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class ChargingStatus(Enum):
@@ -48,6 +61,14 @@ class ChargingStatus(Enum):
 
     #: The device is charging.
     CHARGING = 2
+
+    @classmethod
+    def _missing_(cls, value: object) -> ChargingStatus:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging status '{value}'. Returning ChargingStatus.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class ChargingStatusF3800(Enum):
@@ -67,6 +88,14 @@ class ChargingStatusF3800(Enum):
 
     #: The device is charging via solar and AC.
     BOTH = 3
+
+    @classmethod
+    def _missing_(cls, value: object) -> ChargingStatusF3800:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging status '{value}'. Returning ChargingStatusF3800.UNKNOWN",  # noqa: E501
+        )
+        return cls.UNKNOWN
 
 
 class LightStatus(Enum):
@@ -90,6 +119,14 @@ class LightStatus(Enum):
     #: SOS mode. Not supported by all devices.
     SOS = 4
 
+    @classmethod
+    def _missing_(cls, value: object) -> LightStatus:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected light status '{value}'. Returning LightStatus.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class LightMode(Enum):
     """The light mode of the device."""
@@ -102,6 +139,14 @@ class LightMode(Enum):
 
     #: Mood light mode.
     MOOD = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> LightMode:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected light mode '{value}'. Returning LightMode.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class DisplayTimeout(Enum):
@@ -131,6 +176,14 @@ class DisplayTimeout(Enum):
     #: 1800 seconds (30m).
     S1800 = 1800
 
+    @classmethod
+    def _missing_(cls, value: object) -> DisplayTimeout:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected display timeout '{value}'. Returning DisplayTimeout.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class TemperatureUnit(Enum):
     """The status of the temperature unit of the device."""
@@ -143,6 +196,14 @@ class TemperatureUnit(Enum):
 
     #: Display unit is Fahrenheit.
     FAHRENHEIT = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> TemperatureUnit:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected temperature unit '{value}'. Returning TemperatureUnit.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class GridStatus(Enum):
@@ -164,6 +225,14 @@ class GridStatus(Enum):
 
     #: No grid connection.
     NO_GRID = 6
+
+    @classmethod
+    def _missing_(cls, value: object) -> GridStatus:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected grid status '{value}'. Returning GridStatus.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class SBUsageMode(Enum):
@@ -193,6 +262,14 @@ class SBUsageMode(Enum):
     #: Time slot mode.
     TIME_SLOT = 8
 
+    @classmethod
+    def _missing_(cls, value: object) -> SBUsageMode:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected SB usage mode '{value}'. Returning SBUsageMode.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class SBPowerCutoff(Enum):
     """Power cutoff threshold of a Solarbank device in %."""
@@ -205,6 +282,14 @@ class SBPowerCutoff(Enum):
 
     #: 10 %.
     P10 = 10
+
+    @classmethod
+    def _missing_(cls, value: object) -> SBPowerCutoff:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected SB cutoff '{value}'. Returning SBPowerCutoff.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class PortOverload(Enum):
@@ -225,6 +310,14 @@ class PortOverload(Enum):
     #: USB C3 overload detected.
     USB_C3 = 10
 
+    @classmethod
+    def _missing_(cls, value: object) -> PortOverload:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected port overload '{value}'. Returning PortOverload.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class PortPriority(Enum):
     """The priority of a port in the Port Priority charging mode."""
@@ -241,6 +334,14 @@ class PortPriority(Enum):
     #: Designated to take precedence.
     DESIGNATED = 2
 
+    @classmethod
+    def _missing_(cls, value: object) -> PortPriority:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected port priority '{value}'. Returning PortPriority.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class ClockFormat(Enum):
     """The format of the clock on the display of the device."""
@@ -253,6 +354,14 @@ class ClockFormat(Enum):
 
     #: 24 hour clock.
     HOUR_24 = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> ClockFormat:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected clock format '{value}'. Returning ClockFormat.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 class ClockTheme(Enum):
@@ -276,6 +385,14 @@ class ClockTheme(Enum):
     #: An image uploaded in the app.
     CUSTOM = 5
 
+    @classmethod
+    def _missing_(cls, value: object) -> ClockTheme:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected clock theme '{value}'. Returning ClockTheme.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class TariffType(Enum):
     """A time-of-use tariff period."""
@@ -294,6 +411,14 @@ class TariffType(Enum):
 
     #: Off-peak.
     OFF_PEAK = 3
+
+    @classmethod
+    def _missing_(cls, value: object) -> TariffType:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected tariff type '{value}'. Returning TariffType.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 @dataclass(frozen=True)

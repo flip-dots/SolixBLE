@@ -4,6 +4,7 @@
 
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -37,13 +38,17 @@ from SolixBLE.const import (
 from SolixBLE.constructs import PPS_M6_TOU, TOU_PERIOD, WeekdayMask
 from SolixBLE.device import SolixBLEDevice
 from SolixBLE.states import (
+    ChargingStatus,
     ClockTheme,
     DisplayTimeout,
     LightStatus,
     PortStatus,
     TariffType,
+    TemperatureUnit,
     TouPeriod,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class DisplayLanguage(Enum):
@@ -66,6 +71,14 @@ class DisplayLanguage(Enum):
 
     #: Japanese.
     JAPANESE = 4
+
+    @classmethod
+    def _missing_(cls, value: object) -> "DisplayLanguage":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected display language '{value}'. Returning DisplayLanguage.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -181,6 +194,9 @@ A3_STATUS = Struct(
 Status (``a3``). The last two fields are absent on firmware that predates
 them.
 """
+
+#: Work status while a firmware update runs; absent from ChargingStatus.
+WORK_STATUS_UPDATING = 5
 
 F9_VERSIONS = Struct(
     "controller" / VERSION_QUAD,
@@ -1136,6 +1152,29 @@ class C1000G2(SolixBLEDevice):
         return DEFAULT_METADATA_INT if battery is None else battery.battery_health
 
     @property
+    def charging_status(self) -> ChargingStatus:
+        """Whether the battery is charging, discharging or idle.
+
+        :returns: Charging status, or UNKNOWN if there is no data.
+        """
+        battery = self._tag("a5", A5_BATTERY)
+        if battery is None:
+            return ChargingStatus.UNKNOWN
+        return ChargingStatus(battery.charge_discharge_status)
+
+    @property
+    def charging_status_main(self) -> ChargingStatus:
+        """Whether the main battery's current is charging or discharging it.
+
+        :returns: Charging status, or UNKNOWN if there is no data or while a
+            firmware update runs.
+        """
+        status = self._tag("a3", A3_STATUS)
+        if status is None or status.work_status == WORK_STATUS_UPDATING:
+            return ChargingStatus.UNKNOWN
+        return ChargingStatus(status.work_status)
+
+    @property
     def power_out(self) -> int:
         """Total Power Out (watts).
 
@@ -1630,10 +1669,7 @@ class C1000G2(SolixBLEDevice):
         settings = self._tag("a4", A4_SETTINGS)
         if settings is None:
             return LightStatus.UNKNOWN
-        try:
-            return LightStatus(settings.display_mode)
-        except ValueError:
-            return LightStatus.UNKNOWN
+        return LightStatus(settings.display_mode)
 
     @property
     def display_timeout(self) -> int:
@@ -1653,10 +1689,18 @@ class C1000G2(SolixBLEDevice):
         settings = self._tag("a4", A4_SETTINGS)
         if settings is None:
             return DisplayLanguage.UNKNOWN
-        try:
-            return DisplayLanguage(settings.display_language)
-        except ValueError:
-            return DisplayLanguage.UNKNOWN
+        return DisplayLanguage(settings.display_language)
+
+    @property
+    def temperature_unit(self) -> TemperatureUnit:
+        """Configured temperature unit (returned temperature is always in degrees C).
+
+        :returns: Configured temperature unit or UNKNOWN.
+        """
+        settings = self._tag("a4", A4_SETTINGS)
+        if settings is None:
+            return TemperatureUnit.UNKNOWN
+        return TemperatureUnit(int(settings.temperature_unit_fahrenheit))
 
     @property
     def display_plan(self) -> DisplayPlan | None:
@@ -1720,10 +1764,7 @@ class C1000G2(SolixBLEDevice):
         tou = self._tag("d9", PPS_M6_TOU)
         if tou is None:
             return TariffType.UNKNOWN
-        try:
-            return TariffType(tou.active_tariff)
-        except ValueError:
-            return TariffType.UNKNOWN
+        return TariffType(tou.active_tariff)
 
     @property
     def reserve_battery_percentage(self) -> int:
@@ -1744,14 +1785,10 @@ class C1000G2(SolixBLEDevice):
         if tou is None:
             return []
 
-        periods = []
-        for period in tou.periods:
-            try:
-                tariff = TariffType(period.tariff)
-            except ValueError:
-                tariff = TariffType.UNKNOWN
-            periods.append(TouPeriod(tariff, period.start_hour, period.end_hour))
-        return periods
+        return [
+            TouPeriod(TariffType(period.tariff), period.start_hour, period.end_hour)
+            for period in tou.periods
+        ]
 
     @property
     def fast_charging_plan_enabled(self) -> bool | None:

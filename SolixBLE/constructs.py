@@ -516,9 +516,16 @@ class ParameterDict(dict[str, ParameterContainer]):
         :param types: Display parameter with type information (T=y, F=n, N=both).
         :returns: String representation of parameters.
         """
+        # Parameters built to be sent are plain dicts, shown as they are
         if verbose:
-            return json.dumps({k: p.to_dict(types) for k, p in self.items()}, indent=4)
-        return str({k: v.value_legacy.hex() for k, v in self.items()})
+            return json.dumps({
+                k: p.to_dict(types) if isinstance(p, ParameterContainer) else str(p)
+                for k, p in self.items()
+            }, indent=4)
+        return str({
+            k: v.value_legacy.hex() if isinstance(v, ParameterContainer) else v
+            for k, v in self.items()
+        })
 
     def __str__(self) -> str:
         """Return string representation of potential parameter encodings."""

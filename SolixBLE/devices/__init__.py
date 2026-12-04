@@ -15,6 +15,7 @@ from .f2600 import F2600
 from .f3800 import F3800
 from .generic import Generic
 from .maggo_3in1 import MagGo3in1
+from .prime_charge_base_150w import PrimeChargeBase150w
 from .prime_charger_160w import PrimeCharger160w
 from .prime_charger_250w import PrimeCharger250w
 from .prime_power_bank_20k import PrimePowerBank20k
@@ -31,11 +32,12 @@ __all__ = [
     "F2000",
     "F2600",
     "F3800",
-    "Solarbank2",
-    "Solarbank3",
+    "Generic",
+    "MagGo3in1",
+    "PrimeChargeBase150w",
     "PrimeCharger160w",
     "PrimeCharger250w",
     "PrimePowerBank20k",
-    "MagGo3in1",
-    "Generic",
+    "Solarbank2",
+    "Solarbank3",
 ]
