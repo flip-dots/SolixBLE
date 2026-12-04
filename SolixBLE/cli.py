@@ -45,8 +45,8 @@ from prompt_toolkit.patch_stdout import patch_stdout
 
 import SolixBLE
 
-from .advertisement import ANKER_COMPANY_ID, record_from_advertisement
-from .const import SERVICE_2215, UUID_IDENTIFIERS
+from .advertisement import ANKER_COMPANY_ID, is_anker, record_from_advertisement
+from .const import SERVICE_2215
 from .constructs import (
     Channel,
     Composer,
@@ -493,16 +493,6 @@ class FrameTap(SolixBLEDevice):
 
 #: One advertising device as last seen, as bleak pairs them.
 ScanResult = tuple[BLEDevice, AdvertisementData]
-
-
-def is_anker(advertisement: AdvertisementData) -> bool:
-    """Whether a scan result carries the Anker record or an Anker service.
-
-    :param advertisement: The scan result.
-    """
-    return ANKER_COMPANY_ID in advertisement.manufacturer_data or any(
-        uuid in UUID_IDENTIFIERS for uuid in advertisement.service_uuids
-    )
 
 
 def split_args(text: str) -> list[str]:
