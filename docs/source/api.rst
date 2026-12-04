@@ -22,6 +22,7 @@ the list of properties for that class.
    f3800
    solarbank2
    solarbank3
+   prime_charge_base_150w
    prime_charger_160w
    prime_charger_250w
    prime_charging_station_240w
