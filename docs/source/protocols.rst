@@ -697,6 +697,9 @@ firmware too old or too new).
 
    * - Helper
      - Returns
+   * - :py:func:`is_anker() <SolixBLE.is_anker>`
+     - whether the scan result carries the ``0xffff`` record or an Anker
+       service (``ff09``, legacy ``1780``, ``2215``)
    * - :py:func:`capability_from_advertisement() <SolixBLE.capability_from_advertisement>`
      - the last byte (``capability``), or None if absent; bit ``0x04`` = the
        device accepts the encrypted negotiation
@@ -709,9 +712,9 @@ firmware too old or too new).
 .. note::
 
     :py:func:`device_class_from_advertisement() <SolixBLE.device_class_from_advertisement>`
-    does not check that the device is an Anker device. Match the record or
-    the advertised service first, as below; a passive scan can carry the
-    record without the services. Some firmware advertises the device serial as
+    does not check that the device is an Anker device. Check
+    :py:func:`is_anker() <SolixBLE.is_anker>` first, as below; a passive scan
+    can carry the record without the services. Some firmware advertises the device serial as
     its name, and the legacy transport sends only the MAC (reversed) under
     ``0xffff``, which decodes to None.
 
@@ -722,14 +725,10 @@ Example usage of :py:func:`capability_from_advertisement() <SolixBLE.capability_
 
     from bleak import BleakScanner
 
-    from SolixBLE import capability_from_advertisement, device_class_from_advertisement
-    from SolixBLE.advertisement import ANKER_COMPANY_ID
-    from SolixBLE.const import UUID_IDENTIFIERS
+    from SolixBLE import capability_from_advertisement, device_class_from_advertisement, is_anker
 
     def detected(device, advertisement_data):
-        if ANKER_COMPANY_ID not in advertisement_data.manufacturer_data and not any(
-            uuid in advertisement_data.service_uuids for uuid in UUID_IDENTIFIERS
-        ):
+        if not is_anker(advertisement_data):
             return
         device_class = device_class_from_advertisement(advertisement_data, device.name)
         capability = capability_from_advertisement(advertisement_data)
