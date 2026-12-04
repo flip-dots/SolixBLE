@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import logging
 import zlib
 from collections.abc import Collection
 from dataclasses import asdict, dataclass
@@ -59,6 +60,8 @@ from SolixBLE.states import (
 )
 from SolixBLE.usb_pd_identity import device_name, vendor_name
 from SolixBLE.utilities import _parse_guarded
+
+_LOGGER = logging.getLogger(__name__)
 
 #: The wire index the port commands take for each port: USB C1-C4 are 0-3,
 #: and 4 switches both USB A outlets together.
@@ -302,6 +305,14 @@ class ChargingMode(Enum):
     #: Per-port power limits set in the app.
     CUSTOM = 5
 
+    @classmethod
+    def _missing_(cls, value: object) -> "ChargingMode":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging mode '{value}'. Returning ChargingMode.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class CatalogTheme(Enum):
     """A clock theme from Anker's online catalog, valued by its catalog ID."""
@@ -336,6 +347,14 @@ class CatalogTheme(Enum):
     #: The app's Rhythmic Hue (Lively).
     RHYTHMIC_HUE = 496957652
 
+    @classmethod
+    def _missing_(cls, value: object) -> "CatalogTheme":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected catalog theme '{value}'. Returning CatalogTheme.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
 
 class ThemeImageState(IntEnum):
     """Whether the charger has a theme's image, as its ``4311`` push reports."""
@@ -367,6 +386,14 @@ class KnobDirection(Enum):
 
     #: Backward.
     BACKWARD = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> "KnobDirection":
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected knob direction '{value}'. Returning KnobDirection.UNKNOWN",
+        )
+        return cls.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -436,9 +463,6 @@ class PrimeCharger250w(PrimeDevice):
     Use this class to connect and monitor the 250w charger.
     This model is also known as the A2345.
     """
-
-    #: Write without response, as the app writes every packet to this charger.
-    _COMMAND_WRITE_RESPONSE = False
 
     #: The stream carries the six ports at a2-a7.
     _TELEMETRY_COMMANDS = (0x303,)
@@ -705,10 +729,7 @@ class PrimeCharger250w(PrimeDevice):
         if display is None:
             return ClockTheme.UNKNOWN
 
-        try:
-            return ClockTheme(display.theme)
-        except ValueError:
-            return ClockTheme.UNKNOWN
+        return ClockTheme(display.theme)
 
     @property
     def display_catalog_theme(self) -> CatalogTheme | None:
@@ -724,10 +745,7 @@ class PrimeCharger250w(PrimeDevice):
         if display is None:
             return None
 
-        try:
-            return CatalogTheme(display.catalog_id)
-        except ValueError:
-            return CatalogTheme.UNKNOWN
+        return CatalogTheme(display.catalog_id)
 
     @property
     def display_timeout(self) -> int:
@@ -756,10 +774,7 @@ class PrimeCharger250w(PrimeDevice):
 
         :returns: Charging mode or unknown if no snapshot has been received.
         """
-        try:
-            return ChargingMode(self._snapshot_int("b1"))
-        except ValueError:
-            return ChargingMode.UNKNOWN
+        return ChargingMode(self._snapshot_int("b1"))
 
     @property
     def knob_direction(self) -> KnobDirection:
@@ -767,10 +782,7 @@ class PrimeCharger250w(PrimeDevice):
 
         :returns: Knob direction or unknown if no snapshot has been received.
         """
-        try:
-            return KnobDirection(self._snapshot_int("b4"))
-        except ValueError:
-            return KnobDirection.UNKNOWN
+        return KnobDirection(self._snapshot_int("b4"))
 
     @property
     def screensaver_window(self) -> ScreensaverWindow | None:
@@ -884,10 +896,7 @@ class PrimeCharger250w(PrimeDevice):
 
         :returns: Clock format or unknown if no snapshot has been received.
         """
-        try:
-            return ClockFormat(self._snapshot_int("b5"))
-        except ValueError:
-            return ClockFormat.UNKNOWN
+        return ClockFormat(self._snapshot_int("b5"))
 
     @property
     def usb_c1_schedule(self) -> PortSchedule | None:
@@ -968,6 +977,61 @@ class PrimeCharger250w(PrimeDevice):
         :returns: Timer of USB A1 and A2 or None before any snapshot.
         """
         return self._port_timer("ae")
+
+    @property
+    def usb_c1_on(self) -> bool | None:
+        """Whether USB port C1 is switched on.
+
+        .. note::
+           :collapsible: closed
+
+           This is the port's switch, which a command, its schedule or its
+           timer sets. Whether a device is attached is :attr:`usb_port_c1`.
+
+        :returns: True if on, False if off, or None before any snapshot.
+        """
+        return self._port_switch("aa")
+
+    @property
+    def usb_c2_on(self) -> bool | None:
+        """Whether USB port C2 is switched on.
+
+        :returns: True if on, False if off, or None before any snapshot.
+        """
+        return self._port_switch("ab")
+
+    @property
+    def usb_c3_on(self) -> bool | None:
+        """Whether USB port C3 is switched on.
+
+        :returns: True if on, False if off, or None before any snapshot.
+        """
+        return self._port_switch("ac")
+
+    @property
+    def usb_c4_on(self) -> bool | None:
+        """Whether USB port C4 is switched on.
+
+        :returns: True if on, False if off, or None before any snapshot.
+        """
+        return self._port_switch("ad")
+
+    @property
+    def usb_a1_a2_on(self) -> bool | None:
+        """Whether USB ports A1 and A2 are switched on; they switch together.
+
+        :returns: True if on, False if off, or None before any snapshot.
+        """
+        return self._port_switch("ae")
+
+    def _port_switch(self, key: str) -> bool | None:
+        """Read a port's on/off switch from its snapshot record.
+
+        :param key: Key of the port's record (aa-ad for USB C1-C4, ae for USB A).
+        :returns: Whether the port is on, or None if no snapshot has carried it.
+        """
+        record = self._port_record(key)
+        return None if record is None else bool(record.switch)
 
     def _usb_pd_identity(self, port: str) -> Container | None:
         """Read the USB-PD vendor and product ID a USB C port's device reports.
@@ -1148,10 +1212,7 @@ class PrimeCharger250w(PrimeDevice):
         if record is None or record.priority is None:
             return PortPriority.UNKNOWN
 
-        try:
-            return PortPriority(record.priority)
-        except ValueError:
-            return PortPriority.UNKNOWN
+        return PortPriority(record.priority)
 
     @property
     def usb_c1_priority(self) -> PortPriority:
@@ -1797,7 +1858,7 @@ class PrimeCharger250w(PrimeDevice):
         mode.
 
         .. note::
-           This is the app's "Port Priority Allocation" charging mode.
+           This is the app's "Port Priority" charging mode.
 
         :param ports: Up to two USB C port numbers (1-4), or none.
         :raises ValueError: If a port isn't a USB C port or more than two are
