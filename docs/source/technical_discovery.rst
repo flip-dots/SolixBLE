@@ -91,12 +91,41 @@ Advertisement
 
 Two parts identify a device before connecting: the advertised 16-bit service UUID (the family, above) and a manufacturer-data record under company id ``0xffff``. Field names are the app's own parse:
 
+.. mermaid::
+
+  flowchart TD
+      adv["advertisement, before connecting"]
+      adv --> svc["advertised 16-bit service UUID"]
+      svc --> fam["the family (Transport families)"]
+      adv --> rec["manufacturer-data record, company id 0xffff"]
+      rec --> pt["productType: the model key"]
+      rec --> cap["capability, the last byte when present:<br/>0x04 offers the encrypted negotiation"]
+
 .. code-block:: text
 
    versionCode(1) | bleMacAddress(6) | bindType(1) | productType(2) | sku (3-4 ASCII) | capability(0-1)
 
    01 aabbccddee02 01 b402 514a42 04
       versionCode 1, MAC aabbccddee02, bindType 1 (bound), productType b402 (A2345), sku "QJB", capability 04
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 56
+      bitWidth: 16
+  ---
+  packet-beta
+  title 01 aabbccddee02 01 b402 514a42 04
+  0-7: "versionCode 1"
+  8-55: "MAC aabbccddee02"
+  56-63: "bindType 1 (bound)"
+  64-79: "productType b402 (A2345)"
+  80-103: "sku QJB"
+  104-111: "capability 04"
+
+.. seealso:: :doc:`protocols`
 
 .. list-table::
    :header-rows: 1
@@ -373,6 +402,17 @@ MTU and fragmentation
 - The A1783, A2345 and A91B2 grant ATT MTU 256, so a notification carries at most 253 bytes (ATT MTU - 3). The device also declares the cap in its negotiation reply ``0803 a2`` (``fd00`` = 253). The A2687 declares 297 (``2901``).
 - The module stores ``MTU - 3`` when the MTU exchange completes and caps each port by it: BLE = that value, other module ports 1 100, 244 or 1 024.
 - A frame longer than the cap is split across notifications: the cmd byte carries the ``0x80`` flag, and the first payload byte is ``index << 4 | total``, counting from 1. A fragment that fills the cap means more follow; a shorter one closes the run. A C-series ``c900`` arrives as 253 + 156; an A17C1 ``c405`` as 253 + 253 + 39 (``13``, ``23``, ``33``).
+
+  .. mermaid::
+
+    sequenceDiagram
+      participant C as Client
+      participant D as Device
+      D->>C: A17C1 c405 fragment, first payload byte 13, 253 B: fills the cap, more follow
+      D->>C: c405 fragment, first payload byte 23, 253 B
+      D->>C: c405 fragment, first payload byte 33, 39 B: shorter, closes the run
+      Note over C: reassemble, then decrypt
+
 - Reassemble before decrypting.
 - The app splits its own long writes the same way, ``MTU - 10`` payload bytes per fragment (9 header bytes + 1 checksum), assuming MTU 200 when none is known.
 - Only frames longer than the cap fragment: the A91B2's largest frame is an unfragmented 250 B ``4a00``.

@@ -94,7 +94,28 @@ Session frames (A2345, A91B2, A2687)
 - TLV entries are ``tag, length, type, value``; type ``01`` u8, ``02`` u16, ``03`` 4 bytes, ``04`` raw. Byte offsets ``x[n]`` below count from the first byte after the type byte.
 - Ack: ``<status> a1 01 31``: ``00`` applied, ``04`` rejected (valid opcode, wrong payload or mode). The reply marker is ``0x30 |`` the request marker's low nibble, so a BLE ``a1 21`` gets ``31`` and an MQTT ``a1 22`` gets ``34`` (``32`` is sent as ``34``).
 - **Port block** (A2345, A91B2, A2687): ``08 04 <status u8> <V u16 mV> <I u16 mA> <P u16 cW>``. On a loaded port V * I / 10 000 ~ P. An unloaded port reads a floor of I 20 mA whatever its state (status 0 ports show it too), so a live but idle port can read V 19 776, I 20, P 10, where the product doesn't hold.
-- Opcode meanings are per device: ``4201`` factory-resets the A2345 (it acks ``00 a1 01 31``, drops the link, and wipes pairing and settings) but is a harmless display flag on the A91B2. Never send ``4201`` to an A2345.
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 72
+      bitWidth: 16
+  ---
+  packet-beta
+  title Port block
+  0-7: "len 08"
+  8-15: "type 04"
+  16-23: "status u8"
+  24-39: "V u16 mV"
+  40-55: "I u16 mA"
+  56-71: "P u16 cW"
+
+.. warning::
+
+   Opcode meanings are per device: ``4201`` factory-resets the A2345 (it acks ``00 a1 01 31``, drops the link, and wipes pairing and settings) but is a harmless display flag on the A91B2. Never send ``4201`` to an A2345.
+
 - anker-solix-api maps the A91B2 with the A2345's ``0a00`` / ``0303`` maps; the A91B2's layout differs (below), so decode it with the A91B2 tables.
 
 .. _technical-prime-realtime-trigger-420b-a2345-a91b2:
@@ -103,6 +124,17 @@ Realtime trigger ``420b`` (A2345, A91B2)
 ----------------------------------------
 
 A ``420b`` buys exactly 10 ``4303`` pushes, about 1 s apart (about 10 s); the payload is ignored and the count is fixed. The app re-sends it every 9 s. The A2345 holds the burst back while an OTA is armed. Payloads seen: A2345 ``a2 0a 04 010003150101000000`` (ignored), A91B2 none (``a1 01 21 fe 05 03 <ts>``). The C-series counterpart is ``4057``.
+
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 420b
+    loop 10 times, about 1 s apart
+      D->>C: 4303
+    end
+    Note over C: the app re-sends 420b every 9 s
 
 .. _technical-prime-daily-window-0072--005d-a2345-a91b2:
 
@@ -130,6 +162,22 @@ It is sent every 10 min, only while the cloud link is up:
    a4 02 01 00                                s8 UTC offset, hours (0 here)
    fe 05 03 00b95569                          RTC epoch
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 64
+      bitWidth: 16
+  ---
+  packet-beta
+  title 0300 a2
+  0-7: "tag a2"
+  8-15: "len 0e"
+  16-23: "type 04"
+  24-31: "active-port bitmap"
+  32-127: "6 x u16 LE port power, 0.01 W"
+
 - Bitmap bit 0 = C1 ... bit 3 = C4, bit 4 = A1, bit 5 = A2, set when that port's status is 1 (the same status the ``4303`` / ``4a00`` port blocks carry).
 - Per-port power is in 0.01 W, the port blocks' unit. The A2345 computes it from the PD controller's voltage and current and rounds it down to a multiple of 0.1 W, while the port blocks report a separately measured power, so the two can differ slightly. The A91B2 sends its port readings at full 0.01 W resolution.
 - ``a3`` is the device's own sum of the six, in 0.01 W.
@@ -149,6 +197,15 @@ Snapshot ``4a00`` (``ca00`` fragments on BLE, ``0a00`` on MQTT)
 ----------------------------------------------------------------
 
 Request ``4200`` (``a1 01 21 fe 05 03 <ts>``).
+
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4200 a1 01 21 fe 05 03 ts
+    D->>C: ca00 fragments
+    Note over C: reassembled: the 4a00 snapshot
 
 .. list-table::
    :header-rows: 1
@@ -266,44 +323,47 @@ The wire order puts ``bf`` before ``bd``.
 
 Worked frame (v2.1.1.6, reassembled from ``ca00``):
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   00a10131a203024408a303020000a4080400000014000000a5080401404d14000a00a6080401801314000a00a7080400000014000000
-   a8080400000000000000a9080400000000000000aa140401ff0c0000ff0c000000580200000000000000ab140401ff0c0000ff0c0000
-   00580200000000000000ac140401ff0c0000ff0c000000580200000000000000ad140401ff0c0000ff0c000000580200000000000000
-   ae140401ff0c0000ff0c000000580200000000000000af060483d4f89e1db0020102b1020101b203040000b302013cb4020100b50201
-   01b6020101b70302ff02b80804010046412d2d18b90604000000007fba0d043b00003b00003b00003b0000bb020101bc020101bf0201
-   01bd1104fafffbffb40465f600000000fafffbffbe1104fffffffffffffffffffffffffffffffffe050300b95569
+   .. code-block:: text
 
-   00 a1 01 31                          status 00, marker 31 (BLE)
-   a2 03 02 44 08                       version 2116 = v2.1.1.6
-   a3 03 02 00 00                       fault bitmap 0
-   a4 08 04 00 00 00 14 00 00 00        USB-C 1: status 0, V 0, I 20, P 0
-   a5 08 04 01 40 4d 14 00 0a 00        USB-C 2: status 1, V 19 776 mV, I 20 mA, P 10 cW
-   a6 08 04 01 80 13 14 00 0a 00        USB-C 3: status 1, V 4 992 mV, I 20 mA, P 10 cW
-   a7 08 04 00 00 00 14 00 00 00        USB-C 4: status 0
-   a8 / a9 08 04 00 00 00 00 00 00 00   USB-A 1 / 2: idle
-   aa ... ae 14 04 01 ff 0c 00 00 ff 0c 00 00 00 58 02 00 00 00 00 00 00 00
-                                        every port: switch on, no schedule, countdown off (600 s set, 0 left), priority unset
-   af 06 04 83 d4 f8 9e 1d              clock on, network theme (index 3), theme id 496957652
-   b0 02 01 02                          screen timeout 1 min
-   b1 02 01 01                          charging mode 1 (AI Power)
-   b2 03 04 00 00                       no OTA
-   b3 02 01 3c                          brightness 60 %
-   b4 02 01 00                          knob forward
-   b5 02 01 01                          24 h clock
-   b6 02 01 01                          constant
-   b7 03 02 ff 02                       not every controller at PD revision >= 4
-   b8 08 04 01 00 46 41 2d 2d 18        custom charge profile
-   b9 06 04 00 00 00 00 7f              screensaver hours 00:00-00:00, every day
-   ba 0d 04 3b 00 00 (x4)               custom USB protocol set 0x3b on each USB-C
-   bb 02 01 01                          compatibility switch on
-   bc 02 01 01                          constant
-   bf 02 01 01                          device identification on
-   bd 11 04 fa ff fb ff  b4 04 65 f6  00 00 00 00  fa ff fb ff
-                                        C1 no device, C2 VID 04b4 PID f665, C3 not read, C4 no device
-   be 11 04 ff ff ff ff (x4)            no identity resolved
-   fe 05 03 00 b9 55 69                 RTC epoch
+      00a10131a203024408a303020000a4080400000014000000a5080401404d14000a00a6080401801314000a00a7080400000014000000
+      a8080400000000000000a9080400000000000000aa140401ff0c0000ff0c000000580200000000000000ab140401ff0c0000ff0c0000
+      00580200000000000000ac140401ff0c0000ff0c000000580200000000000000ad140401ff0c0000ff0c000000580200000000000000
+      ae140401ff0c0000ff0c000000580200000000000000af060483d4f89e1db0020102b1020101b203040000b302013cb4020100b50201
+      01b6020101b70302ff02b80804010046412d2d18b90604000000007fba0d043b00003b00003b00003b0000bb020101bc020101bf0201
+      01bd1104fafffbffb40465f600000000fafffbffbe1104fffffffffffffffffffffffffffffffffe050300b95569
+
+      00 a1 01 31                          status 00, marker 31 (BLE)
+      a2 03 02 44 08                       version 2116 = v2.1.1.6
+      a3 03 02 00 00                       fault bitmap 0
+      a4 08 04 00 00 00 14 00 00 00        USB-C 1: status 0, V 0, I 20, P 0
+      a5 08 04 01 40 4d 14 00 0a 00        USB-C 2: status 1, V 19 776 mV, I 20 mA, P 10 cW
+      a6 08 04 01 80 13 14 00 0a 00        USB-C 3: status 1, V 4 992 mV, I 20 mA, P 10 cW
+      a7 08 04 00 00 00 14 00 00 00        USB-C 4: status 0
+      a8 / a9 08 04 00 00 00 00 00 00 00   USB-A 1 / 2: idle
+      aa ... ae 14 04 01 ff 0c 00 00 ff 0c 00 00 00 58 02 00 00 00 00 00 00 00
+                                           every port: switch on, no schedule, countdown off (600 s set, 0 left), priority unset
+      af 06 04 83 d4 f8 9e 1d              clock on, network theme (index 3), theme id 496957652
+      b0 02 01 02                          screen timeout 1 min
+      b1 02 01 01                          charging mode 1 (AI Power)
+      b2 03 04 00 00                       no OTA
+      b3 02 01 3c                          brightness 60 %
+      b4 02 01 00                          knob forward
+      b5 02 01 01                          24 h clock
+      b6 02 01 01                          constant
+      b7 03 02 ff 02                       not every controller at PD revision >= 4
+      b8 08 04 01 00 46 41 2d 2d 18        custom charge profile
+      b9 06 04 00 00 00 00 7f              screensaver hours 00:00-00:00, every day
+      ba 0d 04 3b 00 00 (x4)               custom USB protocol set 0x3b on each USB-C
+      bb 02 01 01                          compatibility switch on
+      bc 02 01 01                          constant
+      bf 02 01 01                          device identification on
+      bd 11 04 fa ff fb ff  b4 04 65 f6  00 00 00 00  fa ff fb ff
+                                           C1 no device, C2 VID 04b4 PID f665, C3 not read, C4 no device
+      be 11 04 ff ff ff ff (x4)            no identity resolved
+      fe 05 03 00 b9 55 69                 RTC epoch
 
 **Per-port block** ``aa``-``ae``:
 
@@ -338,6 +398,30 @@ Worked frame (v2.1.1.6, reassembled from ``ca00``):
      - priority
      - ``00`` unset (outside Port Priority mode), ``01`` normal, ``02`` designated
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 80
+      bitWidth: 16
+  ---
+  packet-beta
+  title Per-port block aa-ae
+  0-7: "[0] switch"
+  8-15: "[1] on-time enable"
+  16-23: "[2] on-time hour"
+  24-31: "[3] on-time minute"
+  32-39: "[4] on-time weekdays"
+  40-47: "[5] off-time enable"
+  48-55: "[6] off-time hour"
+  56-63: "[7] off-time minute"
+  64-71: "[8] off-time weekdays"
+  72-79: "[9] countdown enable"
+  80-111: "[10:14] countdown seconds, u32 LE"
+  112-143: "[14:18] countdown remaining, u32 LE"
+  144-151: "[18] priority"
+
 An unset schedule half keeps ``0c 00`` (12:00) behind its ``ff``, and a disarmed countdown keeps its 600 s default, so gate on the enable bytes, not the values.
 
 .. _technical-prime-device-identity-bd--be:
@@ -346,6 +430,25 @@ Device identity (``bd`` / ``be``)
 ---------------------------------
 
 Each USB-C port reports the connected device's USB-PD Discover Identity VID and PID in ``bd``, read while the port is active. The charger resolves them into ``be`` ``{class, code}``: the class from the VID, the code from the PID, and a display name from a built-in table. ``be`` is filled whether or not the cloud identity setting is on, and a port drawing power can still read ``{ffff, ffff}``.
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 64
+      bitWidth: 16
+  ---
+  packet-beta
+  title bd: 4 x (u16 VID, u16 PID), one per USB-C port
+  0-15: "C1 VID"
+  16-31: "C1 PID"
+  32-47: "C2 VID"
+  48-63: "C2 PID"
+  64-79: "C3 VID"
+  80-95: "C3 PID"
+  96-111: "C4 VID"
+  112-127: "C4 PID"
 
 .. list-table::
    :header-rows: 1
@@ -400,318 +503,321 @@ Example: ``bd`` C1 ``{05ac, 7311}``, C2 ``{05ac, 7117}`` -> ``be`` C1 ``{1, ffff
 
 Named records (class, code -> name; \* = the stored name ends in a space). Class 10 holds the Anker Prime products themselves; the app shows the same names as its accessory device-type labels.
 
-.. list-table::
-   :header-rows: 1
+.. note::
+   :collapsible: closed
 
-   * - class
-     - code
-     - name
-   * - 1
-     - 1
-     - iPhone 12 \*
-   * - 1
-     - 2
-     - iPhone 12 mini
-   * - 1
-     - 3
-     - iPhone 12
-   * - 1
-     - 4
-     - iPhone 12 Pro
-   * - 1
-     - 5
-     - iPhone 12 Pro Max
-   * - 1
-     - 6
-     - iPhone SE 3
-   * - 1
-     - 7
-     - iPhone 13 \*
-   * - 1
-     - 8
-     - iPhone 13 mini
-   * - 1
-     - 9
-     - iPhone 13
-   * - 1
-     - 10
-     - iPhone 13 Pro
-   * - 1
-     - 11
-     - iPhone 13 Pro Max
-   * - 1
-     - 12
-     - iPhone 14 \*
-   * - 1
-     - 13
-     - iPhone 14
-   * - 1
-     - 14
-     - iPhone 14 Pro
-   * - 1
-     - 15
-     - iPhone 14 Plus
-   * - 1
-     - 16
-     - iPhone 14 Pro Max
-   * - 1
-     - 17
-     - iPhone 15
-   * - 1
-     - 18
-     - iPhone 15 Plus
-   * - 1
-     - 19
-     - iPhone 15 Pro
-   * - 1
-     - 20
-     - iPhone 15 Pro Max
-   * - 1
-     - 21
-     - iPhone 16 \*
-   * - 1
-     - 22
-     - iPhone 16
-   * - 1
-     - 23
-     - iPhone 16 Plus
-   * - 1
-     - 24
-     - iPhone 16E
-   * - 1
-     - 25
-     - iPhone 16 \*
-   * - 1
-     - 26
-     - iPhone 16 Pro
-   * - 1
-     - 27
-     - iPhone 16 Pro Max
-   * - 1
-     - 28
-     - iPhone 17 \*
-   * - 1
-     - 29
-     - iPhone 17
-   * - 1
-     - 30
-     - iPhone Air
-   * - 1
-     - 31
-     - iPhone 17 \*
-   * - 1
-     - 32
-     - iPhone 17 Pro
-   * - 1
-     - 33
-     - iPhone 17 Pro Max
-   * - 1
-     - 34
-     - iPad 9 (2021)
-   * - 1
-     - 35
-     - iPad 10 (2022)
-   * - 1
-     - 36
-     - iPad 11 (2025)
-   * - 1
-     - 37
-     - iPad Air 4 (2020)
-   * - 1
-     - 38
-     - iPad Air 5 (2022)
-   * - 1
-     - 39
-     - iPad Air 11" (2024)
-   * - 1
-     - 40
-     - iPad Air 13" (2024)
-   * - 1
-     - 41
-     - iPad Air 11" (2025)
-   * - 1
-     - 42
-     - iPad Air 13" (2025)
-   * - 1
-     - 43
-     - iPad mini 6 (2021)
-   * - 1
-     - 44
-     - iPad mini 7 (2024)
-   * - 1
-     - 45
-     - iPad Pro 2020 \*
-   * - 1
-     - 46
-     - iPad Pro 11" (2020)
-   * - 1
-     - 47
-     - iPad Pro 12.9" (2020)
-   * - 1
-     - 48
-     - iPad Pro M1 \*
-   * - 1
-     - 49
-     - iPad Pro 11" M1
-   * - 1
-     - 50
-     - iPad Pro 12.9" M1
-   * - 1
-     - 51
-     - iPad Pro M2 \*
-   * - 1
-     - 52
-     - iPad Pro 11" M2
-   * - 1
-     - 53
-     - iPad Pro 12.9" M2
-   * - 1
-     - 54
-     - iPad Pro M4 \*
-   * - 1
-     - 55
-     - iPad Pro 11" M4
-   * - 1
-     - 56
-     - iPad Pro 13" M4
-   * - 1
-     - 57
-     - iPad Pro M5 \*
-   * - 1
-     - 58
-     - iPad Pro 11" M5
-   * - 1
-     - 59
-     - iPad Pro 13" M5
-   * - 1
-     - 60
-     - MacBook Air 13" (2020)
-   * - 1
-     - 61
-     - MacBook Air 13" M1
-   * - 1
-     - 62
-     - MacBook Pro 13.4" (2020)
-   * - 1
-     - 63
-     - MacBook Pro 13.4" M1
-   * - 1
-     - 64
-     - MacBook Air 13" M2
-   * - 1
-     - 65
-     - MacBook Air 13" M3
-   * - 1
-     - 66
-     - MacBook Air 13" M4
-   * - 1
-     - 67
-     - MacBook Air 15" (2023)
-   * - 1
-     - 68
-     - MacBook Air 15" M3
-   * - 1
-     - 69
-     - MacBook Air 15" M4
-   * - 1
-     - 70
-     - MacBook Pro 13" M2
-   * - 1
-     - 71
-     - MacBook Pro 14" M1 Pro
-   * - 1
-     - 72
-     - MacBook Pro 14" M2 Pro
-   * - 1
-     - 73
-     - MacBook Pro 14" M3
-   * - 1
-     - 74
-     - MacBook Pro 14" 2024 \*
-   * - 1
-     - 75
-     - MacBook Pro 14" M4 Pro
-   * - 1
-     - 76
-     - MacBook Pro 14" M4 Max
-   * - 1
-     - 77
-     - MacBook Pro 14" M5
-   * - 1
-     - 78
-     - MacBook Pro 16" M1 Max
-   * - 1
-     - 79
-     - MacBook Pro 16" M2 Pro
-   * - 1
-     - 80
-     - MacBook Pro 16" M3 Pro
-   * - 1
-     - 81
-     - MacBook Pro 16" 2024 \*
-   * - 1
-     - 82
-     - MacBook Pro 16" M4 Pro
-   * - 1
-     - 83
-     - MacBook Pro 16" M4 Max
-   * - 1
-     - 84
-     - HomePod Mini
-   * - 10
-     - 1
-     - Power Bank 26K
-   * - 10
-     - 2
-     - Power Bank 20K
-   * - 10
-     - 3
-     - (empty)
-   * - 10
-     - 4
-     - Power Bank 5K
-   * - 10
-     - 5
-     - Power Bank 10K
-   * - 10
-     - 6
-     - Charging Base 150W
-   * - 10
-     - 7
-     - (empty)
-   * - 10
-     - 8
-     - Power Bank 27K
-   * - 10
-     - 9
-     - Wireless Charger 35W
-   * - 10
-     - 10
-     - Charger 160W
-   * - 10
-     - 11
-     - Charger 250W
-   * - 10
-     - 12
-     - Charging Station 240W
-   * - 10
-     - 13
-     - Power Bank 20K
-   * - 14
-     - 1
-     - ThinkBook 16 (2025)
-   * - 14
-     - 2
-     - ThinkPad X1Carbon (2025)
-   * - 14
-     - 3
-     - YOGA Air 14c
-   * - 14
-     - 4
-     - YOGA Pro 14s
-   * - 14
-     - 5
-     - YOGA Air 15s (2025)
+   .. list-table::
+      :header-rows: 1
+
+      * - class
+        - code
+        - name
+      * - 1
+        - 1
+        - iPhone 12 \*
+      * - 1
+        - 2
+        - iPhone 12 mini
+      * - 1
+        - 3
+        - iPhone 12
+      * - 1
+        - 4
+        - iPhone 12 Pro
+      * - 1
+        - 5
+        - iPhone 12 Pro Max
+      * - 1
+        - 6
+        - iPhone SE 3
+      * - 1
+        - 7
+        - iPhone 13 \*
+      * - 1
+        - 8
+        - iPhone 13 mini
+      * - 1
+        - 9
+        - iPhone 13
+      * - 1
+        - 10
+        - iPhone 13 Pro
+      * - 1
+        - 11
+        - iPhone 13 Pro Max
+      * - 1
+        - 12
+        - iPhone 14 \*
+      * - 1
+        - 13
+        - iPhone 14
+      * - 1
+        - 14
+        - iPhone 14 Pro
+      * - 1
+        - 15
+        - iPhone 14 Plus
+      * - 1
+        - 16
+        - iPhone 14 Pro Max
+      * - 1
+        - 17
+        - iPhone 15
+      * - 1
+        - 18
+        - iPhone 15 Plus
+      * - 1
+        - 19
+        - iPhone 15 Pro
+      * - 1
+        - 20
+        - iPhone 15 Pro Max
+      * - 1
+        - 21
+        - iPhone 16 \*
+      * - 1
+        - 22
+        - iPhone 16
+      * - 1
+        - 23
+        - iPhone 16 Plus
+      * - 1
+        - 24
+        - iPhone 16E
+      * - 1
+        - 25
+        - iPhone 16 \*
+      * - 1
+        - 26
+        - iPhone 16 Pro
+      * - 1
+        - 27
+        - iPhone 16 Pro Max
+      * - 1
+        - 28
+        - iPhone 17 \*
+      * - 1
+        - 29
+        - iPhone 17
+      * - 1
+        - 30
+        - iPhone Air
+      * - 1
+        - 31
+        - iPhone 17 \*
+      * - 1
+        - 32
+        - iPhone 17 Pro
+      * - 1
+        - 33
+        - iPhone 17 Pro Max
+      * - 1
+        - 34
+        - iPad 9 (2021)
+      * - 1
+        - 35
+        - iPad 10 (2022)
+      * - 1
+        - 36
+        - iPad 11 (2025)
+      * - 1
+        - 37
+        - iPad Air 4 (2020)
+      * - 1
+        - 38
+        - iPad Air 5 (2022)
+      * - 1
+        - 39
+        - iPad Air 11" (2024)
+      * - 1
+        - 40
+        - iPad Air 13" (2024)
+      * - 1
+        - 41
+        - iPad Air 11" (2025)
+      * - 1
+        - 42
+        - iPad Air 13" (2025)
+      * - 1
+        - 43
+        - iPad mini 6 (2021)
+      * - 1
+        - 44
+        - iPad mini 7 (2024)
+      * - 1
+        - 45
+        - iPad Pro 2020 \*
+      * - 1
+        - 46
+        - iPad Pro 11" (2020)
+      * - 1
+        - 47
+        - iPad Pro 12.9" (2020)
+      * - 1
+        - 48
+        - iPad Pro M1 \*
+      * - 1
+        - 49
+        - iPad Pro 11" M1
+      * - 1
+        - 50
+        - iPad Pro 12.9" M1
+      * - 1
+        - 51
+        - iPad Pro M2 \*
+      * - 1
+        - 52
+        - iPad Pro 11" M2
+      * - 1
+        - 53
+        - iPad Pro 12.9" M2
+      * - 1
+        - 54
+        - iPad Pro M4 \*
+      * - 1
+        - 55
+        - iPad Pro 11" M4
+      * - 1
+        - 56
+        - iPad Pro 13" M4
+      * - 1
+        - 57
+        - iPad Pro M5 \*
+      * - 1
+        - 58
+        - iPad Pro 11" M5
+      * - 1
+        - 59
+        - iPad Pro 13" M5
+      * - 1
+        - 60
+        - MacBook Air 13" (2020)
+      * - 1
+        - 61
+        - MacBook Air 13" M1
+      * - 1
+        - 62
+        - MacBook Pro 13.4" (2020)
+      * - 1
+        - 63
+        - MacBook Pro 13.4" M1
+      * - 1
+        - 64
+        - MacBook Air 13" M2
+      * - 1
+        - 65
+        - MacBook Air 13" M3
+      * - 1
+        - 66
+        - MacBook Air 13" M4
+      * - 1
+        - 67
+        - MacBook Air 15" (2023)
+      * - 1
+        - 68
+        - MacBook Air 15" M3
+      * - 1
+        - 69
+        - MacBook Air 15" M4
+      * - 1
+        - 70
+        - MacBook Pro 13" M2
+      * - 1
+        - 71
+        - MacBook Pro 14" M1 Pro
+      * - 1
+        - 72
+        - MacBook Pro 14" M2 Pro
+      * - 1
+        - 73
+        - MacBook Pro 14" M3
+      * - 1
+        - 74
+        - MacBook Pro 14" 2024 \*
+      * - 1
+        - 75
+        - MacBook Pro 14" M4 Pro
+      * - 1
+        - 76
+        - MacBook Pro 14" M4 Max
+      * - 1
+        - 77
+        - MacBook Pro 14" M5
+      * - 1
+        - 78
+        - MacBook Pro 16" M1 Max
+      * - 1
+        - 79
+        - MacBook Pro 16" M2 Pro
+      * - 1
+        - 80
+        - MacBook Pro 16" M3 Pro
+      * - 1
+        - 81
+        - MacBook Pro 16" 2024 \*
+      * - 1
+        - 82
+        - MacBook Pro 16" M4 Pro
+      * - 1
+        - 83
+        - MacBook Pro 16" M4 Max
+      * - 1
+        - 84
+        - HomePod Mini
+      * - 10
+        - 1
+        - Power Bank 26K
+      * - 10
+        - 2
+        - Power Bank 20K
+      * - 10
+        - 3
+        - (empty)
+      * - 10
+        - 4
+        - Power Bank 5K
+      * - 10
+        - 5
+        - Power Bank 10K
+      * - 10
+        - 6
+        - Charging Base 150W
+      * - 10
+        - 7
+        - (empty)
+      * - 10
+        - 8
+        - Power Bank 27K
+      * - 10
+        - 9
+        - Wireless Charger 35W
+      * - 10
+        - 10
+        - Charger 160W
+      * - 10
+        - 11
+        - Charger 250W
+      * - 10
+        - 12
+        - Charging Station 240W
+      * - 10
+        - 13
+        - Power Bank 20K
+      * - 14
+        - 1
+        - ThinkBook 16 (2025)
+      * - 14
+        - 2
+        - ThinkPad X1Carbon (2025)
+      * - 14
+        - 3
+        - YOGA Air 14c
+      * - 14
+        - 4
+        - YOGA Pro 14s
+      * - 14
+        - 5
+        - YOGA Air 15s (2025)
 
 Classes 1, 10 and 14 are looked up in this table; other classes display as the vendor name followed by " ?".
 
@@ -861,6 +967,17 @@ All payloads follow ``a1 01 21``; the reply is the ``0x0800`` response with ``<s
      - (device identification switch)
      - ``a2 02 01 <0 / 1>``
      - sets ``bf``
+
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4220 opens the image upload
+    loop each window
+      C->>D: 4221 x the window's chunks: a2 u16 index, a3 192-byte JPEG chunk
+      D->>C: after the window's last chunk: 00 window ack + next index, 10 done + chunk count, 11 CRC error + chunk count, or 12 resend from index
+    end
 
 **420a.** ``a2`` is a type byte plus two ASCII characters (uppercased; the type byte is ignored, so ``03 02 'US'`` and ``03 04 'US'`` are equal). ``a3`` is the owner: 40 bytes (the app's account id) or 36 (a UUID). Only a changed owner has effects: it raises an owner-change event, leaves custom charging mode, and resets the theme to preset; an identical re-send (the app sends it every 1-2 s) is acked and does nothing. A missing or short ``a2``, or a bad ``a3``, answers ``04``.
 
@@ -1026,6 +1143,20 @@ A network or custom ``4205`` needs a non-zero ``a3`` id and ``a4`` CRC32 and a u
      - a download or update is busy, or the image is bad
      - --
 
+.. mermaid::
+
+  flowchart TD
+      req["network or custom 4205: non-zero a3 id, a4 CRC32,<br/>a url of at least 16 characters"]
+      req --> ack["the device acks it, then pushes 4311 for the theme id"]
+      ack --> st{"4311 state"}
+      st -- "4: image not stored, WiFi down" --> send["the client sends it:<br/>4220, then 4221 x count"]
+      st -- "2: image not stored, WiFi up" --> dl["the device downloads the 4205 url itself"]
+      dl --> s3["3 at its first chunk"]
+      s3 --> s1["1: image stored and shown"]
+      send -- "before the last chunk's 4a21 10" --> s1
+      st -- "1: sent at once for a stored id + CRC" --> s1
+      st -- "0" --> s0["a download or update is busy, or the image is bad"]
+
 A custom image is stored encrypted in 16-byte blocks, over each chunk's received length, so a last chunk not padded to a multiple of 16 bytes is stored cut short: the upload still ends ``4311`` 1 and ``4a21`` ``10``, but the first draw fails its CRC, the image is erased, and the display falls back to a built-in theme.
 
 The display decodes only a baseline JPEG: before the scan, only ``APPn``, ``COM``, ``DQT``, ``DHT``, ``SOF0`` and ``SOS`` markers; 8-bit, 3 components, luma sampling 1x1, 2x1 or 2x2; 1-65 534 bytes. It copies 200 rows x 480 px, so only a 480 x 200 image shows correctly. An image it can't decode is erased and the display falls back to a built-in theme.
@@ -1094,6 +1225,20 @@ BLE OTA
      - state
      - ``a2`` 1 armed, ``0x61`` apply; the app also sends it for the on-screen progress
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4263 begin: a2 u32 total length, a3 u8 window, a4 u16 chunk size, a5 u16 chunk count
+    loop each window
+      C->>D: 4264 x the window's chunks: a2 u16 sequence, a3 data
+      D->>C: 00 window ack (each full window written to flash), 12 resend from seq (at a window boundary), or, once the chunk count reaches 4263 a5 and the image CRC32 is compared, 10 done and verified (and apply) / 11 image CRC mismatch
+      opt after the first window
+        Note over D: checks the 256-byte image header and strips it
+      end
+    end
+
 - The chunk size is the client's (the app uses 200); ``4265`` reports the 250-byte ceiling.
 - A sequence that doesn't match is answered ``12`` at a window boundary and dropped elsewhere. Each full window is written to flash and acked ``00``.
 - After the first window the device checks the 256-byte image header (``Anker`` / ``A2345`` / ``V1`` magic, payload length at +0x34, CRC32 at +0x38) and strips it. Only when the chunk count reaches ``4263 a5`` does it compare the image CRC32: ``10`` and apply on a match, ``11`` otherwise.
@@ -1155,6 +1300,29 @@ Snapshot ``4a00`` (one frame on BLE, ``0a00`` on MQTT)
      - u32
      - RTC epoch
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 72
+      bitWidth: 16
+  ---
+  packet-beta
+  title aa-ab AC record (18 value bytes), the same record in b0-b3
+  0-7: "switch"
+  8-15: "on-time en (ff unset)"
+  16-23: "on-time hh"
+  24-31: "on-time mm"
+  32-39: "on-time mask"
+  40-47: "off-time en"
+  48-55: "off-time hh"
+  56-63: "off-time mm"
+  64-71: "off-time mask"
+  72-79: "countdown enable"
+  80-111: "set u32 LE"
+  112-143: "remaining u32 LE"
+
 .. list-table::
    :header-rows: 1
 
@@ -1171,37 +1339,40 @@ The A91B2 resets itself when its input voltage averages below 25.0 V on four con
 
 Worked frame (v1.1.2.4):
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   00a10131a203026404a303020000a4080400000000000000a5080400000000000000a6080400000000000000a70804019813db006900
-   a8080400e11303000000a9080400e11300000000aa130401ff0c0000ff0c000000302a0000302a0000ab130401ff0c0000ff0c000000
-   5802000058020000ac020181ad020100ae03040000af03040000b01304010001007f00170004005802000000000000b1130401ff0c00
-   00ff0c000000100e000000000000b2130401ff0c0000ff0c000000201c000000000000b3130401ff0c0000ff0c000000580200000000
-   0000b4020101b5020100fe050300b95569
+   .. code-block:: text
 
-   00 a1 01 31                          status 00, marker 31
-   a2 03 02 64 04                       version 1124 = v1.1.2.4
-   a3 03 02 00 00                       fault bitmap 0
-   a4 / a5 / a6 08 04 00 ...            USB-C 1-3 idle
-   a7 08 04 01 98 13 db 00 69 00        USB-C 4: on, 5 016 mV, 219 mA, 105 cW
-   a8 08 04 00 e1 13 03 00 00 00        USB-A 1: 5 089 mV, 3 mA, 0 cW
-   a9 08 04 00 e1 13 00 00 00 00        USB-A 2: 5 089 mV, idle
-   aa 13 04 01 | ff 0c 00 00 | ff 0c 00 00 | 00 | 30 2a 00 00 | 30 2a 00 00
-                                        AC 1: on, no schedule, countdown off, set 10 800 s, remaining 10 800 s
-   ab 13 04 01 | ff 0c 00 00 | ff 0c 00 00 | 00 | 58 02 00 00 | 58 02 00 00
-                                        AC 2: on, no schedule, countdown off, 600 s
-   ac 02 01 81                          Clock Display on, theme index 1 (Theme 2)
-   ad 02 01 00                          brightness 0, timeout always on
-   ae 03 04 00 00                       charging mode Smart Dynamic
-   af 03 04 00 00                       no OTA
-   b0 13 04 01 | 00 01 00 7f | 00 17 00 04 | 00 | 58 02 00 00 | 00 00 00 00
-                                        USB-C 1: on; on-time disabled 01:00 daily; off-time disabled 23:00 Wed; countdown off
-   b1 ... 10 0e 00 00 | 00 00 00 00     USB-C 2: countdown set 3 600 s, off
-   b2 ... 20 1c 00 00 | 00 00 00 00     USB-C 3: countdown set 7 200 s, off
-   b3 ... 58 02 00 00 | 00 00 00 00     USB-C 4: countdown set 600 s, off
-   b4 02 01 01                          24 h clock
-   b5 02 01 00                          AC LED normal
-   fe 05 03 00 b9 55 69                 RTC epoch
+      00a10131a203026404a303020000a4080400000000000000a5080400000000000000a6080400000000000000a70804019813db006900
+      a8080400e11303000000a9080400e11300000000aa130401ff0c0000ff0c000000302a0000302a0000ab130401ff0c0000ff0c000000
+      5802000058020000ac020181ad020100ae03040000af03040000b01304010001007f00170004005802000000000000b1130401ff0c00
+      00ff0c000000100e000000000000b2130401ff0c0000ff0c000000201c000000000000b3130401ff0c0000ff0c000000580200000000
+      0000b4020101b5020100fe050300b95569
+
+      00 a1 01 31                          status 00, marker 31
+      a2 03 02 64 04                       version 1124 = v1.1.2.4
+      a3 03 02 00 00                       fault bitmap 0
+      a4 / a5 / a6 08 04 00 ...            USB-C 1-3 idle
+      a7 08 04 01 98 13 db 00 69 00        USB-C 4: on, 5 016 mV, 219 mA, 105 cW
+      a8 08 04 00 e1 13 03 00 00 00        USB-A 1: 5 089 mV, 3 mA, 0 cW
+      a9 08 04 00 e1 13 00 00 00 00        USB-A 2: 5 089 mV, idle
+      aa 13 04 01 | ff 0c 00 00 | ff 0c 00 00 | 00 | 30 2a 00 00 | 30 2a 00 00
+                                           AC 1: on, no schedule, countdown off, set 10 800 s, remaining 10 800 s
+      ab 13 04 01 | ff 0c 00 00 | ff 0c 00 00 | 00 | 58 02 00 00 | 58 02 00 00
+                                           AC 2: on, no schedule, countdown off, 600 s
+      ac 02 01 81                          Clock Display on, theme index 1 (Theme 2)
+      ad 02 01 00                          brightness 0, timeout always on
+      ae 03 04 00 00                       charging mode Smart Dynamic
+      af 03 04 00 00                       no OTA
+      b0 13 04 01 | 00 01 00 7f | 00 17 00 04 | 00 | 58 02 00 00 | 00 00 00 00
+                                           USB-C 1: on; on-time disabled 01:00 daily; off-time disabled 23:00 Wed; countdown off
+      b1 ... 10 0e 00 00 | 00 00 00 00     USB-C 2: countdown set 3 600 s, off
+      b2 ... 20 1c 00 00 | 00 00 00 00     USB-C 3: countdown set 7 200 s, off
+      b3 ... 58 02 00 00 | 00 00 00 00     USB-C 4: countdown set 600 s, off
+      b4 02 01 01                          24 h clock
+      b5 02 01 00                          AC LED normal
+      fe 05 03 00 b9 55 69                 RTC epoch
 
 A disarmed countdown keeps its ``set`` and ``remaining``; gate on the enable byte.
 
@@ -1288,6 +1459,23 @@ Setters and requests
      - --
      - ignored, no reply
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 421b a2 u32 total length
+    Note over D: chunks = ceil(length / 128)<br/>chunk 0 is the header (expected CRC32 at +0x39), chunk 1 is acked and skipped,<br/>chunks >= 2 are written and verified
+    loop each chunk
+      C->>D: 421c a2 u16 index, a3 128-byte chunk
+      alt accepted
+        D->>C: ACK for every accepted chunk, the last one included
+      else not accepted
+        D->>C: a missing a2 answers 01, a wrong index or failed read-back is NACKed
+      end
+    end
+    Note over D: after the last chunk, a matching CRC32 installs the image and resets the device
+
 .. _technical-prime-pushes-1:
 
 Pushes
@@ -1312,6 +1500,14 @@ Pushes
      - a schedule slot the device has just disabled: ``a2`` port, ``a3`` slot (1 on-time, 0 off-time), ``a4 05 04 <en 00><hour><min><days>`` = that slot's stored record. Sent after a ``4208`` that collides with the other slot of the same port (both enabled, the unset ``ff`` counting as enabled, at the same hour:minute with overlapping days: the other slot is disabled), and when a once slot fires or its date has passed. Repeating slots switch with no push
 
 ``4308`` example: request ``4208`` ``a1 01 21, a2 02 01 02, a3 02 01 01, a4 05 03 01 0c 00 00`` (port 2, on-time, enabled, 12:00, once) -> push ``4308`` ``a1 01 31, a2 02 01 02, a3 02 01 00, a4 05 04 00 0c 00 00, fe 05 03 00b95569`` (port 2, off-time slot, disabled, 12:00, once).
+
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4208 port 2, on-time, enabled, 12:00, once
+    D->>C: 4308 port 2, off-time slot, disabled, 12:00, once
 
 The ``0300`` stats push has the A2345's layout:
 
@@ -1446,6 +1642,12 @@ Transport and negotiation
 - The BLE chip holds the cryptography: the static key derived as on the ESP32 modules, ECDH on ``0021`` (capability mode 4), and the legacy confer on ``0022`` (modes 1 and 2). There is no ``0003`` -> ``0803`` exchange; ``0005 a5`` sets the mode (``02`` legacy, ``44`` ECDH). 1.6.1's BLE chip carries neither the static-key constants nor P-256; it has AES-CBC. Details: :ref:`technical-negotiation-negotiation-and-encryption`.
 - The MCU handles channel ``0x01``'s session ops ``0x01 0x02 0x03 0x05 0x23 0x24 0x29 0x2a 0x2b 0x2f 0x30 0x25 0x26 0x1f``, the A2345 module's channel-1 set in the same order; the BLE chip keeps connect, ``0x21`` and ``0x22``.
 - ``0829`` device info: ``a3`` firmware version, ``a4`` serial, ``a5`` MAC.
+
+.. mermaid::
+
+  flowchart LR
+      cl["client"] <-->|"BLE, service 2215"| ble["Telink TLSR8253 BLE chip:<br/>advertising, negotiation and session encryption,<br/>keeps connect, 0x21 and 0x22"]
+      ble <-->|"UART, 115 200 baud"| mcu["GD32F303 main MCU:<br/>status, configuration, pushes, OTA,<br/>channel 0x01 session ops"]
 
 .. _technical-prime-channel-0x11-commands:
 

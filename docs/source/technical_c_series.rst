@@ -98,6 +98,18 @@ An ack frame (Gen 2, MQTT form, flag nibble 0; checksum = XOR of every preceding
    ff09 0e00 03010f 0857 00 a1 01 32 38
         len 14, pattern 03010f, cmd 0857 (reply to 0057), status 00, a1 32 (MQTT request), checksum 38
 
+.. mermaid::
+
+  packet-beta
+  title Ack frame ff09 0e00 03010f 0857 00 a1 01 32 38
+  0-15: "ff09"
+  16-31: "len 14 (0e00)"
+  32-55: "pattern 03010f"
+  56-71: "cmd 0857 (reply to 0057)"
+  72-79: "status 00"
+  80-103: "a1 01 32 (MQTT request)"
+  104-111: "checksum 38"
+
 An ack proves only that the frame was parsed. Confirm a setter by its effect in telemetry.
 
 .. _technical-c-series-first-generation-c300-c800-c1000:
@@ -429,43 +441,46 @@ Worked example: C1000 ``c402``, AC charging
 
 Firmware v1.6.6, no expansion, battery 24 %, AC charging at 584 W.
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a1 01 31                       routing: device -> BLE
-   a2 05 03 00000000              AC timer remaining 0 s
-   a3 05 03 00000000              DC timer remaining 0 s
-   a4 03 02 0f00                  time to full 1.5 h
-   a5 03 02 4802                  AC input 584 W
-   a6 03 02 0000                  AC output 0 W
-   a7 03 02 0000, a8 03 02 0000   USB-C 1 / 2: 0 W
-   a9 03 02 0000, aa 03 02 0000   USB-A 1 / 2: 0 W
-   ab ac ad 03 02 0000            (no field)
-   ae 03 02 0000                  DC input 0 W
-   af 03 02 4802                  total input 584 W
-   b0 03 02 0000                  total output 0 W
-   b1 03 02 0000                  (no field)
-   b2 03 02 0100                  1 (SolixBLE dc_output)
-   b3 03 02 a600                  firmware 166 = v1.6.6
-   b4 03 02 0000, b5 03 02 ff01, b6 03 02 ff01, b7 03 02 0000, b8 03 02 9a00         (no field)
-   b9 03 02 0000                  expansion firmware 0: none attached
-   ba 03 02 a600                  controller firmware v1.6.6
-   bb 03 02 0000                  AC output off
-   bc 02 01 02                    charge source AC
-   bd 02 01 17                    temperature 23 deg C
-   be 02 01 00                    expansion temperature 0
-   bf 02 01 02                    battery charging
-   c0 02 01 00                    (no field)
-   c1 02 01 18                    battery 24 %
-   c2 02 01 00                    expansion SoC 0
-   c3 02 01 64                    SoH 100 %
-   c4 02 01 00                    expansion SoH 0
-   c5 02 01 00                    0 expansions
-   c6 c7 c8 c9 02 01 00           USB-C 1-2, USB-A 1-2 off
-   ca cb 02 01 00                 (no field)
-   cc 02 01 00                    12 V socket off
-   cd ce cf 02 01 00              (no field)
-   d0 11 00 "APC9FE0000000001"    serial
-   e5 02 01 00                    ultrafast charge off
+   .. code-block:: text
+
+      a1 01 31                       routing: device -> BLE
+      a2 05 03 00000000              AC timer remaining 0 s
+      a3 05 03 00000000              DC timer remaining 0 s
+      a4 03 02 0f00                  time to full 1.5 h
+      a5 03 02 4802                  AC input 584 W
+      a6 03 02 0000                  AC output 0 W
+      a7 03 02 0000, a8 03 02 0000   USB-C 1 / 2: 0 W
+      a9 03 02 0000, aa 03 02 0000   USB-A 1 / 2: 0 W
+      ab ac ad 03 02 0000            (no field)
+      ae 03 02 0000                  DC input 0 W
+      af 03 02 4802                  total input 584 W
+      b0 03 02 0000                  total output 0 W
+      b1 03 02 0000                  (no field)
+      b2 03 02 0100                  1 (SolixBLE dc_output)
+      b3 03 02 a600                  firmware 166 = v1.6.6
+      b4 03 02 0000, b5 03 02 ff01, b6 03 02 ff01, b7 03 02 0000, b8 03 02 9a00         (no field)
+      b9 03 02 0000                  expansion firmware 0: none attached
+      ba 03 02 a600                  controller firmware v1.6.6
+      bb 03 02 0000                  AC output off
+      bc 02 01 02                    charge source AC
+      bd 02 01 17                    temperature 23 deg C
+      be 02 01 00                    expansion temperature 0
+      bf 02 01 02                    battery charging
+      c0 02 01 00                    (no field)
+      c1 02 01 18                    battery 24 %
+      c2 02 01 00                    expansion SoC 0
+      c3 02 01 64                    SoH 100 %
+      c4 02 01 00                    expansion SoH 0
+      c5 02 01 00                    0 expansions
+      c6 c7 c8 c9 02 01 00           USB-C 1-2, USB-A 1-2 off
+      ca cb 02 01 00                 (no field)
+      cc 02 01 00                    12 V socket off
+      cd ce cf 02 01 00              (no field)
+      d0 11 00 "APC9FE0000000001"    serial
+      e5 02 01 00                    ultrafast charge off
 
 In the same unit's DC-charging frame ``ae`` and ``af`` both read 98 (``6200``), ``bc`` reads 1 (solar) and ``a4`` 9.0 h.
 
@@ -612,40 +627,43 @@ Worked example: C300 ``c402``, AC charging with the light on
 
 Firmware v1.0.5.1, battery 89 %, AC charging at 403 W while powering an 84 W AC load and a 1 W USB-A load.
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a1 01 31                       routing: device -> BLE
-   a2 05 03 00000000              AC timer remaining 0 s
-   a3 05 03 00000000              DC timer remaining 0 s
-   a4 03 02 0100                  time to full 0.1 h
-   a5 03 02 9301                  AC input 403 W
-   a6 03 02 5400                  AC output 84 W
-   a7 a8 a9 03 02 0000            USB-C 1-3: 0 W
-   aa 03 02 0100                  USB-A 1 W
-   ab 03 02 0000                  12 V socket 0 W
-   ac 03 02 0000                  DC input 0 W
-   ad 03 02 9301                  total input 403 W
-   ae 03 02 5800                  total output 88 W (84 AC + 1 USB-A + the light)
-   af 03 02 0000                  (no field)
-   b0 03 02 0100                  AC lead plugged in
-   b1 03 02 1b04                  firmware 1051 = v1.0.5.1
-   b2 03 02 fc01, b3 03 02 fc01, b4 03 02 1c00, b5 03 02 7b00, b6 03 02 1b04         (no field)
-   b7 02 01 01                    AC output on
-   b8 02 01 02                    AC charging
-   b9 02 01 26                    temperature 38 deg C
-   ba 02 01 02                    charging
-   bb 02 01 59                    battery 89 %
-   bc 02 01 59                    89
-   bd be bf 02 01 00              USB-C 1-3 off
-   c0 02 01 01                    USB-A on
-   c1 02 01 00                    12 V socket off
-   c2 c3 c4 02 01 00              (no field)
-   c5 11 00 "AZVSBJ0000000001"    serial
-   c6 03 02 4a01                  AC charge limit 330 W
-   c7 03 02 a005, c8 03 02 2c01, c9 03 02 3c00, ca 03 02 0000                        (no field: 1440, 300, 60, 0)
-   cb 02 01 01, cc 02 01 00, cd 02 01 02, ce 02 01 32                                (no field)
-   cf 02 01 03                    LED light high
-   d0 02 01 00, d1 02 01 01                                                          (no field)
+   .. code-block:: text
+
+      a1 01 31                       routing: device -> BLE
+      a2 05 03 00000000              AC timer remaining 0 s
+      a3 05 03 00000000              DC timer remaining 0 s
+      a4 03 02 0100                  time to full 0.1 h
+      a5 03 02 9301                  AC input 403 W
+      a6 03 02 5400                  AC output 84 W
+      a7 a8 a9 03 02 0000            USB-C 1-3: 0 W
+      aa 03 02 0100                  USB-A 1 W
+      ab 03 02 0000                  12 V socket 0 W
+      ac 03 02 0000                  DC input 0 W
+      ad 03 02 9301                  total input 403 W
+      ae 03 02 5800                  total output 88 W (84 AC + 1 USB-A + the light)
+      af 03 02 0000                  (no field)
+      b0 03 02 0100                  AC lead plugged in
+      b1 03 02 1b04                  firmware 1051 = v1.0.5.1
+      b2 03 02 fc01, b3 03 02 fc01, b4 03 02 1c00, b5 03 02 7b00, b6 03 02 1b04         (no field)
+      b7 02 01 01                    AC output on
+      b8 02 01 02                    AC charging
+      b9 02 01 26                    temperature 38 deg C
+      ba 02 01 02                    charging
+      bb 02 01 59                    battery 89 %
+      bc 02 01 59                    89
+      bd be bf 02 01 00              USB-C 1-3 off
+      c0 02 01 01                    USB-A on
+      c1 02 01 00                    12 V socket off
+      c2 c3 c4 02 01 00              (no field)
+      c5 11 00 "AZVSBJ0000000001"    serial
+      c6 03 02 4a01                  AC charge limit 330 W
+      c7 03 02 a005, c8 03 02 2c01, c9 03 02 3c00, ca 03 02 0000                        (no field: 1440, 300, 60, 0)
+      cb 02 01 01, cc 02 01 00, cd 02 01 02, ce 02 01 32                                (no field)
+      cf 02 01 03                    LED light high
+      d0 02 01 00, d1 02 01 01                                                          (no field)
 
 .. _technical-c-series-versions-0830:
 
@@ -758,12 +776,30 @@ Streaming (``4057``, ``4100``)
               a2 01 start (00 stop), a3 u16 countdown 300 (optional; a missing a3 leaves the countdown unchanged)
    4857 <-  00 | a1 01 31
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4100 a1 01 21, fe 05 03 00b95569
+    D->>C: c900 00, work-info TLV (one snapshot)
+    D->>C: c421 (normally one burst)
+    C->>D: 4057 a1 01 21, a2 02 01 01 (start), a3 03 02 2c01 (countdown 300), fe 05 03 00b95569
+    D->>C: 4857 00 a1 01 31
+    D->>C: c421 pushes (the first follows the start ack)
+    C->>D: 4057 a2 00 (stop)
+    Note over D: stream already silent
+    D->>C: 4857 ack
+
 - ``4057`` (anker-solix-api ``realtime_trigger``; the Prime counterpart is ``420b``) starts or stops ``c421`` pushes. Start and stop take effect within seconds: the first ``c421`` follows the start ack, and the stream is already silent when a stop is acked.
 - The countdown is 2 x ``a3`` ticks of the ~1 s push timer and counts down only while no BLE client is connected. On a connected link the stream runs until a stop. ``a3`` is read as the low 16 bits of the value, so a type-``03`` 4-byte ``a3`` (anker-solix-api's form) is accepted too; it isn't clamped and wraps above 32767.
 - ``4100`` (the app's ``getAllDeviceInfo``) draws one ``c900``, normally followed by one ``c421``. A bare ``a1 01 21`` works; the app sends ``a2 0a 04 01 00 03 17 00 01 00 00 00``, an app-version descriptor (``03 17 00`` = app 3.23.0). Bit 0 of that ``a2``'s byte 5 selects ``a3[10:12]`` (``silentRechargePower``) = 1000, else 600.
 - A ``4100`` sent under a session the module no longer holds gets ``4900 01`` on ``03000f`` instead (A1783, module v0.3.3.0). Seen with two clients on one relayed BLE connection: the second client's ECDH replaced the session key, the first client's polls each got the same ``4900 01``, and the second client's own polls kept getting ``c900`` on ``03010f`` in between. Both replies are msgtype ``0900`` on channel ``0x0f``, so a client has to check the status byte before taking a ``0900`` as its snapshot.
 - The app sends ``0057`` with ``a2 01 a3 2c01`` every few minutes while it is open, mostly over MQTT.
-- **a2 = 0 stops c421.** After a stop, ``c490`` posts were absent for over an hour as well (A1783); a client that wants telemetry never sends ``a2 00``, at teardown included. A plain disconnect leaves the stream running for the countdown.
+
+.. warning::
+
+   **a2 = 0 stops c421.** After a stop, ``c490`` posts were absent for over an hour as well (A1783); a client that wants telemetry never sends ``a2 00``, at teardown included. A plain disconnect leaves the stream running for the countdown.
 
 .. _technical-c-series-worked-example-a-full-c421-a1783:
 
@@ -772,70 +808,73 @@ Worked example: a full ``c421`` (A1783)
 
 MainMcu v1.2.1.6 with a BP2000 expansion attached; main pack 81 % discharging a 1 W load, expansion at 5 %, mains lead in with AC input disabled.
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a1 01 31                                   routing: MCU -> BLE
-   a2 21 06 | 20 11 "APCDKKE0000000001" 00 05 "A1783" 06 01 02 01 00 01
-   a3 0e 04 | 00 00 01 01 08 07 00 64 cc 00 58 02 00
-   a4 22 04 | 00 00 00 00 b0 04 3c 00 00 00 00 00 00 00 00 3c 00 03 00 01 00 00 01 5f 05 00 00 00 00 00 00 06 00
-   a5 06 04 | 15 01 51 e8 00
-   a6 0a 04 | 01 00 00 00 00 00 1c 0c 51
-   a7 07 04 | 00 00 00 02 00 00
-   a8 04 04 | 00 00 00
-   aa 04 04 | 00 00 00
-   ab 04 04 | 01 01 00
-   ac 04 04 | 00 00 00
-   ae 04 04 | 00 00 00
-   b2 04 04 | 00 00 00
-   c0 2c 04 | 11 "APCDKJM0000000001" 01 03 03 09 01 14 00 05 e8 01 01 00 01 00 0a "A1783_2kWh"
-   ce 2c 04 | 10 00 (x16) 01 11 00 (x17) 00 00 00 00 00 00 00
-   d9 1a 04 | 00 00 32 5f 05 00 | 00 00 00 00b95569 10c75569 00000000 00000000
-   da 18 04 | 81 00 00000000 00000000 01 ef01 3804 7f 01 01 00 3804 ef01
-   dc 06 04 | 00 00000000
-   f9 1d 04 | 06010201 06020100 00000000 06020100 03030901 03030901 00030300
-   fa 15 04 | 01 01 01 01 00 1f 35 00 (x13)
-   fd 0e 00 | "1767225600000"
-   fe 05 03 | 00b95569
+   .. code-block:: text
 
-.. list-table::
-   :header-rows: 1
+      a1 01 31                                   routing: MCU -> BLE
+      a2 21 06 | 20 11 "APCDKKE0000000001" 00 05 "A1783" 06 01 02 01 00 01
+      a3 0e 04 | 00 00 01 01 08 07 00 64 cc 00 58 02 00
+      a4 22 04 | 00 00 00 00 b0 04 3c 00 00 00 00 00 00 00 00 3c 00 03 00 01 00 00 01 5f 05 00 00 00 00 00 00 06 00
+      a5 06 04 | 15 01 51 e8 00
+      a6 0a 04 | 01 00 00 00 00 00 1c 0c 51
+      a7 07 04 | 00 00 00 02 00 00
+      a8 04 04 | 00 00 00
+      aa 04 04 | 00 00 00
+      ab 04 04 | 01 01 00
+      ac 04 04 | 00 00 00
+      ae 04 04 | 00 00 00
+      b2 04 04 | 00 00 00
+      c0 2c 04 | 11 "APCDKJM0000000001" 01 03 03 09 01 14 00 05 e8 01 01 00 01 00 0a "A1783_2kWh"
+      ce 2c 04 | 10 00 (x16) 01 11 00 (x17) 00 00 00 00 00 00 00
+      d9 1a 04 | 00 00 32 5f 05 00 | 00 00 00 00b95569 10c75569 00000000 00000000
+      da 18 04 | 81 00 00000000 00000000 01 ef01 3804 7f 01 01 00 3804 ef01
+      dc 06 04 | 00 00000000
+      f9 1d 04 | 06010201 06020100 00000000 06020100 03030901 03030901 00030300
+      fa 15 04 | 01 01 01 01 00 1f 35 00 (x13)
+      fd 0e 00 | "1767225600000"
+      fe 05 03 | 00b95569
 
-   * - tag
-     - decoded
-   * - ``a2``
-     - protocol version ``20``, SN length 17, serial, ``00``, PN length 5, ``"A1783"``, MainMcu v1.2.1.6, variant 0, ``01``
-   * - ``a3``
-     - workStatus 0 (idle), errorCode 0, packageCount 1, packageUseCount 1, maxInputPower 1800 W, upgradeProgress 0, wifiSignalStrength 100, mtuSize 204, silentRechargePower 600, weakLightLockFlag 0
-   * - ``a4``
-     - AC timer 0 (off), AC input limit 1200 W, AC frequency 60 Hz, AC power-saving off, car timer 0, DC power-saving off, device timeout 0 (never), display timeout 60 s, brightness 3 (high), ``[18]`` 0, temperature unit 1 (deg F), fast charge off, display off, port memory on, max SoC 95, min SoC 5, language 0 (English), ``[26..30]`` 0, flags ``06`` (outage alert on; AC input disabled by the app), ``[32]`` 0
-   * - ``a5``
-     - temperature 21 deg C, charge_discharge_status 1 (discharging), battery_percentage 81, battery_health byte ``e8`` (SoH 1000 per mille, low byte), ``00``
-   * - ``a6``
-     - power_out 1 W, ac_power_in 0 W, DC input 0 W, remaining time 3100 = 310.0 h, main SoC 81
-   * - ``a7``
-     - ac_output 0 (off), ac_power_out 0 W, ac_input_status 2 (lead in, Battery-Only Power on), AC input 0 W
-   * - ``a8``
-     - solar_port 0, solar_power_in 0 W
-   * - ``aa`` / ``ab`` / ``ac``
-     - usb_port_c1 off 0 W, usb_port_c2 on 1 W, usb_port_c3 off 0 W
-   * - ``ae`` / ``b2``
-     - usb_port_a1 off 0 W, dc_output off 0 W
-   * - ``c0``
-     - expansion SN, slot 1, v1.9.3.3, 20 deg C, status 0, SoC 5, health byte ``e8``, blink 1, switch 1 (on), error 0, connected 1, balance 0, type ``"A1783_2kWh"``
-   * - ``ce``
-     - no alternator charger: header ``10``, empty PN, ``01``, ``11``, empty SN, mode 0, power 0
-   * - ``d9``
-     - no active TOU period, mode Standard, reserve 50 %, max 95, min 5, 0 periods; tail: no active window, fast charging plan off, storm guard off, stored plan 1767225600 -> 1767229200, no active window pair
-   * - ``da``
-     - screensaver on + Theme 2, no theme download, 24 h clock, period 1 08:15-18:00, every day, period 2 on, period 1 brightness 20 %, period 2 5 %, period 2 18:00-08:15
-   * - ``dc``
-     - no output-memory fault
-   * - ``f9``
-     - MCU v1.2.1.6, DCDC v0.1.2.6, MPPT 0, ACDC v0.1.2.6, main BMS v1.9.3.3, expansion BMS v1.9.3.3, module v0.3.3.0
-   * - ``fa``
-     - capability flags (below)
-   * - ``fd`` / ``fe``
-     - last app transaction id; timestamp
+   .. list-table::
+      :header-rows: 1
+
+      * - tag
+        - decoded
+      * - ``a2``
+        - protocol version ``20``, SN length 17, serial, ``00``, PN length 5, ``"A1783"``, MainMcu v1.2.1.6, variant 0, ``01``
+      * - ``a3``
+        - workStatus 0 (idle), errorCode 0, packageCount 1, packageUseCount 1, maxInputPower 1800 W, upgradeProgress 0, wifiSignalStrength 100, mtuSize 204, silentRechargePower 600, weakLightLockFlag 0
+      * - ``a4``
+        - AC timer 0 (off), AC input limit 1200 W, AC frequency 60 Hz, AC power-saving off, car timer 0, DC power-saving off, device timeout 0 (never), display timeout 60 s, brightness 3 (high), ``[18]`` 0, temperature unit 1 (deg F), fast charge off, display off, port memory on, max SoC 95, min SoC 5, language 0 (English), ``[26..30]`` 0, flags ``06`` (outage alert on; AC input disabled by the app), ``[32]`` 0
+      * - ``a5``
+        - temperature 21 deg C, charge_discharge_status 1 (discharging), battery_percentage 81, battery_health byte ``e8`` (SoH 1000 per mille, low byte), ``00``
+      * - ``a6``
+        - power_out 1 W, ac_power_in 0 W, DC input 0 W, remaining time 3100 = 310.0 h, main SoC 81
+      * - ``a7``
+        - ac_output 0 (off), ac_power_out 0 W, ac_input_status 2 (lead in, Battery-Only Power on), AC input 0 W
+      * - ``a8``
+        - solar_port 0, solar_power_in 0 W
+      * - ``aa`` / ``ab`` / ``ac``
+        - usb_port_c1 off 0 W, usb_port_c2 on 1 W, usb_port_c3 off 0 W
+      * - ``ae`` / ``b2``
+        - usb_port_a1 off 0 W, dc_output off 0 W
+      * - ``c0``
+        - expansion SN, slot 1, v1.9.3.3, 20 deg C, status 0, SoC 5, health byte ``e8``, blink 1, switch 1 (on), error 0, connected 1, balance 0, type ``"A1783_2kWh"``
+      * - ``ce``
+        - no alternator charger: header ``10``, empty PN, ``01``, ``11``, empty SN, mode 0, power 0
+      * - ``d9``
+        - no active TOU period, mode Standard, reserve 50 %, max 95, min 5, 0 periods; tail: no active window, fast charging plan off, storm guard off, stored plan 1767225600 -> 1767229200, no active window pair
+      * - ``da``
+        - screensaver on + Theme 2, no theme download, 24 h clock, period 1 08:15-18:00, every day, period 2 on, period 1 brightness 20 %, period 2 5 %, period 2 18:00-08:15
+      * - ``dc``
+        - no output-memory fault
+      * - ``f9``
+        - MCU v1.2.1.6, DCDC v0.1.2.6, MPPT 0, ACDC v0.1.2.6, main BMS v1.9.3.3, expansion BMS v1.9.3.3, module v0.3.3.0
+      * - ``fa``
+        - capability flags (below)
+      * - ``fd`` / ``fe``
+        - last app transaction id; timestamp
 
 .. _technical-c-series-tag-reference:
 
@@ -1032,16 +1071,19 @@ An A1763 on MainMcu v1.1.2.6 and v1.1.4.3 sends the same tag set with these diff
 
 The A1763 v1.1.2.6 identity and settings blocks:
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a2 21 06 | 20 11 "APCDK960000000001" 00 05 "A1763" 06 02 01 01 01 00
-              version 20, serial, PN "A1763", MainMcu v1.1.2.6, 01, 00
-   a3 0b 04 | 00 00 00 00 b0 04 00 58 dc 00
-              workStatus 0, errorCode 0, packageCount 0, packageUseCount 0, maxInputPower 1200, upgradeProgress 0, wifiSignalStrength 88, mtuSize 220
-   a4 1b 04 | 00000000 b004 32 01 00000000 00 0000 1e00 01 00 00 00 00 00 64 01 03
-              AC timer 0, AC input limit 1200 W, 50 Hz, AC power-saving on, car timer 0, DC power-saving off, device timeout never,
-              display timeout 30 s, brightness 1, [18] 0, deg C, fast charge off, display off, port memory off, max SoC 100, min SoC 1, language 3 (German)
-   d9 1a 04 | 00 00 19 64 01 00 | ...   no active period, Standard, reserve 25 %, max 100, min 1, no records
+   .. code-block:: text
+
+      a2 21 06 | 20 11 "APCDK960000000001" 00 05 "A1763" 06 02 01 01 01 00
+                 version 20, serial, PN "A1763", MainMcu v1.1.2.6, 01, 00
+      a3 0b 04 | 00 00 00 00 b0 04 00 58 dc 00
+                 workStatus 0, errorCode 0, packageCount 0, packageUseCount 0, maxInputPower 1200, upgradeProgress 0, wifiSignalStrength 88, mtuSize 220
+      a4 1b 04 | 00000000 b004 32 01 00000000 00 0000 1e00 01 00 00 00 00 00 64 01 03
+                 AC timer 0, AC input limit 1200 W, 50 Hz, AC power-saving on, car timer 0, DC power-saving off, device timeout never,
+                 display timeout 30 s, brightness 1, [18] 0, deg C, fast charge off, display off, port memory off, max SoC 100, min SoC 1, language 3 (German)
+      d9 1a 04 | 00 00 19 64 01 00 | ...   no active period, Standard, reserve 25 %, max 100, min 1, no records
 
 .. _technical-c-series-settings-block-a4:
 
@@ -1117,6 +1159,31 @@ Each byte and the setter that writes it.
      - 0
      - --
 
+.. mermaid::
+
+  packet-beta
+  title a4 settings block (bytes 26-32 from MainMcu v1.2.1.6)
+  0-31: "[0..3] AC timer, u32 LE s"
+  32-47: "[4..5] AC input limit, u16 LE W"
+  48-55: "[6] AC frequency"
+  56-63: "[7] AC power-saving"
+  64-95: "[8..11] car timer, u32 LE s"
+  96-103: "[12] DC power-saving"
+  104-119: "[13..14] device timeout, min"
+  120-135: "[15..16] display timeout, s"
+  136-143: "[17] brightness"
+  144-151: "[18] 0"
+  152-159: "[19] temperature unit"
+  160-167: "[20] fast charge"
+  168-175: "[21] display switch"
+  176-183: "[22] port memory"
+  184-191: "[23] max_soc"
+  192-199: "[24] min_soc"
+  200-207: "[25] display language"
+  208-247: "[26..30] 0"
+  248-255: "[31] outage alert, AC input disable"
+  256-263: "[32] 0"
+
 Bytes 26-32 exist from MainMcu v1.2.1.6. Example sequences on ``[31]`` (A1783):
 
 - ``08`` -> ``00`` mains plugged in -> ``02`` outage alert on -> ``06`` AC input disabled (``a7[3]`` 1 -> 2) -> ``02`` disable off.
@@ -1144,6 +1211,16 @@ Two bytes report charge / discharge, from different sources:
    * - ``c0[24]`` (app ``subPackageStatus``)
      - port powers
      - the ``a5[1]`` code while the expansion holds the bus, 0 while the main does
+
+.. mermaid::
+
+  flowchart TD
+      BUS{"expansion holds the bus?"} -->|yes| Z["a5[1] = 0, c0[24] carries the code"]
+      BUS -->|no| IN{"total input #gt; total output?"}
+      IN -->|yes| TWO["a5[1] = 2"]
+      IN -->|no| OUT{"total output = 0?"}
+      OUT -->|yes| ZERO["a5[1] = 0"]
+      OUT -->|no| ONE["a5[1] = 1"]
 
 .. list-table::
    :header-rows: 1
@@ -1255,6 +1332,26 @@ C2000 Gen 2 (A1783, A1785). Emitted with or without a pack attached; gate every 
 
 The wire block is ``c0 23 04 ...`` (35 B) unattached and ``c0 2c 04 ...`` (44 B) attached.
 
+.. mermaid::
+
+  packet-beta
+  title c0 with an expansion attached (c0 2c 04)
+  0-7: "[0] SN length 17"
+  8-143: "[1:18] subPackageSN"
+  144-151: "[18] subPackageNumber"
+  152-183: "[19:23] subPackageVersion"
+  184-191: "[23] subPackageTemperature"
+  192-199: "[24] subPackageStatus"
+  200-207: "[25] subPackageBatteryLevel"
+  208-215: "[26] subPackageHealth"
+  216-223: "[27] subPackageBlinkStatus"
+  224-231: "[28] subPackageSwitchStatus"
+  232-239: "[29] subPackageErrorCode"
+  240-247: "[30] subPackageConnectionStatus"
+  248-255: "[31] subPackageBalanceStatus"
+  256-263: "[32] type length 10"
+  264-343: "[33:] subPackageType"
+
 .. _technical-c-series-versions-f9:
 
 Versions (``f9``)
@@ -1289,6 +1386,18 @@ Seven 4-byte versions, one decimal digit per byte, last digit first.
    * - ``[24:28]``
      - ``moduleVersion``
      - comms module
+
+.. mermaid::
+
+  packet-beta
+  title f9 versions, 4 B each
+  0-31: "[0:4] mcuVersion"
+  32-63: "[4:8] subMCUVersion"
+  64-95: "[8:12] MPPTVersion"
+  96-127: "[12:16] INVVersion"
+  128-159: "[16:20] BMSVersion"
+  160-191: "[20:24] subPackageVersion"
+  192-223: "[24:28] moduleVersion"
 
 The main pack and the BP2000 run the same BMS image, so after an update both BMS slots carry the same version. After an update the versions arrive in stages: the MCU first, then BMS, expansion and module together about 25 s later (A1783).
 
@@ -1564,6 +1673,21 @@ The app's "Backup Mode" screen, with two toggles: "Fast Charging Plan" (the manu
 - The app always sends one plan (``a6 01``).
 - The cloud action for the same write is ``action_set_backup_mode {manualBackupSwitch, backupMode, backupStartTime, backupEndTime}``.
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 16
+      bitWidth: 64
+  ---
+  packet-beta
+  title 405e a7 plan, 10 B after the type byte
+  0-7: "+1 u8 (anker-solix-api max_soc)"
+  8-15: "+2 u8 (anker-solix-api min_soc; not read by the firmware)"
+  16-47: "+3 u32 LE start"
+  48-79: "+7 u32 LE end"
+
 The ``d9`` tail (19 B after the TOU records) reports it:
 
 .. list-table::
@@ -1605,6 +1729,14 @@ TOU (``4090``)
      - u8 record count
    * - ``a7``
      - records, 3 B each ``{type, start hour, end hour}``: type 1 Peak, 2 Mid-Peak, 3 Off-Peak; whole hours 0-24, start <= hour < end, no wrap past midnight
+
+.. mermaid::
+
+  packet-beta
+  title 4090 a7 record, 3 B
+  0-7: "type: 1 Peak, 2 Mid-Peak, 3 Off-Peak"
+  8-15: "start hour"
+  16-23: "end hour"
 
 - ``a3`` / ``a4`` are ignored. Nothing is checked: the count isn't compared with the records, and an ``a7`` longer than 18 data bytes overruns the handler's buffer. Send at most 6 records.
 - Example: the plan "00:00-23:00 Off-Peak, 23:00-24:00 Peak" reads back as ``d9[5..11]`` = ``02, 03 00 17, 01 17 18``.
@@ -1663,6 +1795,22 @@ A period is active (``d9[0]`` != 0) only while all of these hold, in this order:
      - AC input disable (``4101 ab``) off (v1.2.1.6)
    * - 6
      - the hour is inside a record, by the device clock
+
+.. mermaid::
+
+  flowchart TD
+      C1{"1. mode = 1?"} -->|yes| C2{"2. cloud-bound and on WiFi?"}
+      C2 -->|yes| C3{"3. AC input present?"}
+      C3 -->|yes| C4{"4. no car-alternator charger attached?"}
+      C4 -->|yes| C5{"5. AC input disable off (v1.2.1.6)?"}
+      C5 -->|yes| C6{"6. hour inside a record, by the device clock?"}
+      C6 -->|yes| ON["period active: d9[0] = the record's type"]
+      C1 -->|no| OFF["no active period: d9[0] = 0"]
+      C2 -->|no| OFF
+      C3 -->|no| OFF
+      C4 -->|no| OFF
+      C5 -->|no| OFF
+      C6 -->|no| OFF
 
 What an active period does:
 
@@ -1848,6 +1996,15 @@ Once a day, at a random minute between ``a3`` and ``a4`` (minutes of the day), t
 - The check runs only while the module is connected, main SoC > 5 %, the expansion is absent or > 5 %, and no update is running.
 - The app's setting: ``a2 00, a3 180, a4 240`` (03:00-04:00).
 
+.. mermaid::
+
+  flowchart TD
+      OFFQ{"a2 00?"} -->|yes| OFF["a2 00 turns the daily check off"]
+      OFFQ -->|no| DAY["once a day, a random minute between a3 and a4"]
+      DAY --> G{"the module is connected, main SoC #gt; 5 %,<br/>the expansion is absent or #gt; 5 %, and no update is running?"}
+      G -->|yes| ASK["ask the cloud over MQTT whether a firmware update is available"]
+      G -->|no| SKIP["no check"]
+
 .. _technical-c-series-ble-ota-4063-4064:
 
 BLE OTA (``4063``, ``4064``)
@@ -1864,6 +2021,23 @@ The app's BLE firmware path (``WifiBleParallelOtaLogic``) sends the image in 204
    4864  <status> | a1 01 31 | a2 03 02 <u16 next index>   every 8 packets and on the last
    0864  12 ...                                            receive timeout: resend from the index
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4063 a2 total size, a4 chunk 204, a5 chunk count, a6 flag bits
+    D->>C: 4863 00 a1 01 31, a2 packet size 204
+    loop each chunk
+      C->>D: 4064 a2 u16 index, a3 data
+      opt every 8 packets and on the last
+        D->>C: 4864 status, a1 01 31, a2 u16 next index
+      end
+      opt receive timeout
+        D->>C: 0864 12: resend from the index
+      end
+    end
+
 .. list-table::
    :header-rows: 1
 
@@ -1878,7 +2052,10 @@ The app's BLE firmware path (``WifiBleParallelOtaLogic``) sends the image in 204
    * - ``12``
      - resend from the index; sent on a 1500-tick receive timeout up to 10 times, then the display board resets
 
-- **4063 enters upgrade mode** outside it, even with no fields: ``a3[0]`` reads 5, ``c490`` stops, the display stays on and USB-C 2 output is off. **After 15 min without OTA data the display board resets.** Inside upgrade mode ``4063`` only replies. Treat ``4063``-``4065`` as state-changing.
+.. warning::
+
+   **4063 enters upgrade mode** outside it, even with no fields: ``a3[0]`` reads 5, ``c490`` stops, the display stays on and USB-C 2 output is off. **After 15 min without OTA data the display board resets.** Inside upgrade mode ``4063`` only replies. Treat ``4063``-``4065`` as state-changing.
+
 - On first entry a blocking 64 KB flash erase precedes the reply, so the first ``4063`` may draw no reply within 5 s.
 - Packet size = (MTU - 46) & ~3, MTU being ATT MTU - 3: 253 -> 204 (``a3[8:10]``).
 - ``4064`` before a ``4063`` draws nothing.
@@ -2105,7 +2282,9 @@ Bare requests (``a1 01 21`` only) and their replies:
 
 The module's own replies use untyped tags (``tag len value``, no type byte).
 
-**0x35 exit bind.** Reads no payload and checks no authorization. While the WiFi station is connected it publishes a cloud unbind request; while it isn't, it **erases the stored WiFi SSID and password from flash**. Either way the local bind flag goes to 0 (the cloud re-affirms it on its next sync unless it actions the unbind). The BLE authorization is untouched. Don't send it as a probe.
+.. warning::
+
+   **0x35 exit bind.** Reads no payload and checks no authorization. While the WiFi station is connected it publishes a cloud unbind request; while it isn't, it **erases the stored WiFi SSID and password from flash**. Either way the local bind flag goes to 0 (the cloud re-affirms it on its next sync unless it actions the unbind). The BLE authorization is untouched. Don't send it as a probe.
 
 .. _technical-c-series-wifi-provisioning-channels-0x02--0x13:
 
@@ -2187,6 +2366,14 @@ The display board posts ``c490`` only while all of these hold:
 - the cloud's device-point flag is on;
 - the unit isn't in upgrade mode.
 
+.. mermaid::
+
+  flowchart TD
+      A{"all of these hold?<br/>a BLE client is connected, or the unit is bound and on WiFi<br/>the cloud's device-point flag is on<br/>the unit isn't in upgrade mode"} -->|no| NO["no c490"]
+      A -->|yes| W{"bound and on WiFi?"}
+      W -->|yes| CLOUD["posts to the cloud (op 0x401, a1 1a), no BLE notify"]
+      W -->|no| BLE["c490 BLE notify"]
+
 The device-point flag:
 
 .. list-table::
@@ -2232,63 +2419,66 @@ Worked example: ``.23`` and slot summary (``_0009``, A1783)
 
 Same session as the ``c421`` example above (main 81 % discharging 1 W, expansion 5 %, AC input disabled):
 
-.. list-table::
-   :header-rows: 1
+.. note::
+   :collapsible: closed
 
-   * - path
-     - value
-     - reading
-   * - ``.23.1`` / ``.23.1#1``
-     - 81 / 5
-     - main / expansion SoC %
-   * - ``.23.2`` / ``.23.3``
-     - 0 / 0
-     - output total / AC output, W
-   * - ``.23.4`` / ``.23.5`` / ``.23.6``
-     - 0 / 0 / 43
-     - input total / DC input W / DC input voltage 0.43 V
-   * - ``.23.7``
-     - 0
-     - workStatus
-   * - ``.23.8``
-     - 3100
-     - remaining time 310.0 h
-   * - ``.23.9`` / ``.23.10``
-     - 1216 / 330
-     - MCU v1.2.1.6 / module v0.3.3.0, packed decimal
-   * - ``.14.18`` / ``.14#1.18``
-     - 818 / 56
-     - displayed SoC 81.8 % / 5.6 %
-   * - ``.14.3`` / ``.14.4``
-     - 8212 / 6716
-     - main cumulative charge / discharge, 821.2 / 671.6 Ah
-   * - ``.14.5`` / ``.14.6``
-     - 1000 / 20
-     - main SoH 100.0 %, 20 cycles
-   * - ``.14.22`` / ``.14#1.22``
-     - 367 / 392
-     - learned capacity 36.7 / 39.2 Ah
-   * - ``.14.30``
-     - 18 = ``0x12``
-     - USB-C on + AC input reported
-   * - ``.15.3`` / ``.15.4``
-     - 532 / 532
-     - main terminal / bus voltage, 53.2 V
-   * - ``.15.5`` / ``.15.6``
-     - 8 / 9
-     - main on the bus
-   * - ``.15#1.3`` / ``.15#1.5`` / ``.15#1.6``
-     - 473 / 3 / 3
-     - expansion 47.3 V, off the bus
-   * - ``.15#1.8`` / ``.15#1.9``
-     - 8192 / 8192
-     - ``0x2000``: expansion at ``min_soc``
-   * - ``.22``
-     - 50504
-     - 540 s intervals powered
-   * - ``.6.7`` / ``.6.8``
-     - 2103 / 13
-     - time with AC input lost while the inverter runs / count of those losses
+   .. list-table::
+      :header-rows: 1
+
+      * - path
+        - value
+        - reading
+      * - ``.23.1`` / ``.23.1#1``
+        - 81 / 5
+        - main / expansion SoC %
+      * - ``.23.2`` / ``.23.3``
+        - 0 / 0
+        - output total / AC output, W
+      * - ``.23.4`` / ``.23.5`` / ``.23.6``
+        - 0 / 0 / 43
+        - input total / DC input W / DC input voltage 0.43 V
+      * - ``.23.7``
+        - 0
+        - workStatus
+      * - ``.23.8``
+        - 3100
+        - remaining time 310.0 h
+      * - ``.23.9`` / ``.23.10``
+        - 1216 / 330
+        - MCU v1.2.1.6 / module v0.3.3.0, packed decimal
+      * - ``.14.18`` / ``.14#1.18``
+        - 818 / 56
+        - displayed SoC 81.8 % / 5.6 %
+      * - ``.14.3`` / ``.14.4``
+        - 8212 / 6716
+        - main cumulative charge / discharge, 821.2 / 671.6 Ah
+      * - ``.14.5`` / ``.14.6``
+        - 1000 / 20
+        - main SoH 100.0 %, 20 cycles
+      * - ``.14.22`` / ``.14#1.22``
+        - 367 / 392
+        - learned capacity 36.7 / 39.2 Ah
+      * - ``.14.30``
+        - 18 = ``0x12``
+        - USB-C on + AC input reported
+      * - ``.15.3`` / ``.15.4``
+        - 532 / 532
+        - main terminal / bus voltage, 53.2 V
+      * - ``.15.5`` / ``.15.6``
+        - 8 / 9
+        - main on the bus
+      * - ``.15#1.3`` / ``.15#1.5`` / ``.15#1.6``
+        - 473 / 3 / 3
+        - expansion 47.3 V, off the bus
+      * - ``.15#1.8`` / ``.15#1.9``
+        - 8192 / 8192
+        - ``0x2000``: expansion at ``min_soc``
+      * - ``.22``
+        - 50504
+        - 540 s intervals powered
+      * - ``.6.7`` / ``.6.8``
+        - 2103 / 13
+        - time with AC input lost while the inverter runs / count of those losses
 
 .. _technical-c-series-23-live-values:
 
@@ -2460,6 +2650,25 @@ Counters
    * - ``0x80``
      - a TOU period is active and no backup plan runs
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 2
+      bitWidth: 440
+  ---
+  packet-beta
+  title .14.30 port-status bits (bit 0 = 0x01)
+  0: "0x01 PV / DC input"
+  1: "0x02 AC input"
+  2: "0x04 12 V car output"
+  3: "0x08 AC inverter"
+  4: "0x10 USB-C"
+  5: "0x20 USB-A"
+  6: "0x40 unused"
+  7: "0x80 TOU period active, no backup plan runs"
+
 Seen: ``0x1a`` USB-C + inverter + AC in; ``0x12`` / ``0x10`` USB-C (+ AC in); ``0x32`` / ``0x30`` USB-A + USB-C (+ AC in).
 
 **.14.25 / .14.26 pages.** The page advances every 360 s, so 540 s posts land 1.5 pages apart. Each counter counts seconds, including slept time.
@@ -2554,6 +2763,15 @@ C2000 Gen 2 with a BP2000 attached (A1783). The packs are switched onto one bus,
    * - ``min_soc``
      - a slot-selection lever, not checked against a pack's current SoC
 
+.. mermaid::
+
+  flowchart TD
+      P{"policy"} -->|charge| M1["main first, to max_soc"]
+      M1 --> E1["then the expansion"]
+      P -->|discharge| E2["expansion first, to min_soc"]
+      E2 --> M2["then the main"]
+      P -->|last pack at the floor| STOP["output stops; a pack already below min_soc is not brought back"]
+
 - The charge-side handover is a live step down in bus voltage (e.g. 54.9 -> 51.3 V as charge moves from a 98 % main to a 6 % expansion); a discharge handover keeps the load continuous.
 - With main 100 %, expansion 56 % and the unit idle, ``4103 aa 02 01 64, ab 02 01 3c`` (floor 60) makes the expansion ineligible: the next ``c490`` shows the main on the bus. There is no rejection or warning; the expansion's charge is stranded until the floor is lowered, and even then the main keeps the bus until its own SoC has dropped >= 1.0 %.
 
@@ -2585,6 +2803,16 @@ With Battery-Only Power on (``4101 ab``) and mains plugged in, the packs dischar
 - Output stays off for the whole span ``dc`` reads 3 (here 45 s), however much mains charge flows; it returns once the main pack's SoC is above ``min_soc``.
 - The mode stays off afterwards (``a4[31]`` ``02``): the unit then charges from mains like a normal grid-connected unit, main first to ``max_soc``, then the expansion ("Pack selection").
 - The ``4403`` code ``52`` arrives earlier, at 10 % ("Event push").
+
+.. mermaid::
+
+  flowchart TD
+      ON["Battery-Only Power on, mains plugged in: the packs discharge as if off-grid"] --> FIRE{"main SoC below min_soc + 0.9 %, or a cell below 1.8 V, for two BMS updates?"}
+      FIRE -->|no| ON
+      FIRE -->|yes| DROP["the firmware drops the mode and charges from mains"]
+      DROP --> REL{"SoC back above min_soc + 0.9 %, for two BMS updates?"}
+      REL -->|no| DROP
+      REL -->|yes| AFTER["released; the mode stays off (a4[31] 02)"]
 
 .. _technical-c-series-firmware-updates:
 
@@ -2674,6 +2902,17 @@ The same TLV frames travel over MQTT with flag nibble 0, base64-encoded in a JSO
    a1 01 12
    a2 19 04 | u32 [0] | u32 [4] | u32 [8] | u32 [12] | u32 [16] | u32 [20]
    a3 05 03 | u32 Time Save
+
+.. mermaid::
+
+  packet-beta
+  title 0503 a2, six u32
+  0-31: "[0] SolarToBatt, Wh"
+  32-63: "[4] GridToBatt, Wh"
+  64-95: "[8] BattToLoad, Wh"
+  96-127: "[12] Peak, s"
+  128-159: "[16] OffPeak, s"
+  160-191: "[20] SuperOffPeak, s"
 
 .. list-table::
    :header-rows: 1

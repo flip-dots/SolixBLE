@@ -35,6 +35,17 @@ Generations
      - ``4001 4003 4029 4005 4021`` under the static key, then ``4022 4027`` under ``ss``
      - AES-128-GCM, key ``ss[:16]``, nonce ``ss[16:28]``, static AAD, 16-byte tag
 
+.. mermaid::
+
+  flowchart LR
+      s0["legacy 1780 transport"] --> g0["none: no ff09 negotiation"]
+      s1["0803 a3 04 with no a5,<br/>or no 0803 at all (A1340)"] --> g1["legacy confer"]
+      s2["0803 a5 00, or any build<br/>on a cleartext connect"] --> g2["cleartext ECDH"]
+      s3["advert capability 04, 0803 a5 02"] --> g3["encrypted ECDH"]
+      g1 --> c1["AES-128-CBC, session key delivered in 0822"]
+      g2 --> c2["AES-128-CBC, key ss[:16], IV ss[16:32], PKCS7"]
+      g3 --> c3["AES-128-GCM, key ss[:16], nonce ss[16:28]"]
+
 - ``ss`` is the raw P-256 ECDH X coordinate, 32 bytes, big-endian, with no KDF. The device makes a fresh key pair per session; no device secret, certificate or cloud credential is involved.
 - The connect frame picks the link cipher: ``4001`` -> GCM, ``0001`` -> CBC.
 - Some 2025 Solarbank 2 firmware sent cleartext frames (``8405`` fragments, ``0409``) with no encryption flag at all.
@@ -103,6 +114,15 @@ Static key
 
 The encrypted negotiation runs under a fixed key. Every ESP32-C3 module build and the A1340's TLSR8253 BLE chip derive it the same way, from two 16-byte firmware constants ``A`` / ``B``: ``key[i] = A[i] ^ B[15-i]``, ``iv[i] = B[(i+11)&15] ^ A[(i+5)&15]``.
 
+.. mermaid::
+
+  flowchart LR
+      A["A, 16-byte firmware constant"] --> key["key[i] = A[i] ^ B[15-i]"]
+      B["B, 16-byte firmware constant"] --> key
+      A --> iv["iv[i] = B[(i+11)&15] ^ A[(i+5)&15]"]
+      B --> iv
+      iv --> nonce["nonce: the first 12 bytes of the 16-byte IV"]
+
 .. list-table::
    :header-rows: 1
 
@@ -146,38 +166,65 @@ Encrypted ECDH, worked example (A1783)
 
 Plaintexts as sent and received; every frame on the wire is GCM-sealed (static key through ``4821``, ``ss`` from ``4022``).
 
-.. code-block:: text
+.. mermaid::
 
-   4001 -> a1 04 00b95569                                        a1 timestamp
-   4801 <- 00 | a1 01 01                                         status 00, a1 fixed 01
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    Note over C,D: GCM-sealed under the static key
+    C->>D: 4001 a1 timestamp
+    D->>C: 4801 00, a1 fixed 01
+    C->>D: 4003 a3, a4 client MTU ceiling
+    D->>C: 4803 00, a2 MTU 253, a3 44, a5 authMethod 02 (encrypted)
+    C->>D: 4029 a1 timestamp
+    D->>C: 4829 00, a2 chip, a3 protocol-library version, a4 serial, a5 MAC
+    C->>D: 4005 a5 method ECDH, a6 the 0803 a5 authMethod
+    D->>C: 4805 00
+    C->>D: 4021 a1 client P-256 point
+    D->>C: 4821 00, a1 device P-256 point
+    Note over C,D: ss = ECDH X (32 B), key ss[:16], nonce ss[16:28]<br/>GCM-sealed under ss from 4022
+    C->>D: 4022 a1 timestamp, a3 UTC offset, a5 POSIX TZ
+    D->>C: 4822 00
+    C->>D: 4027 a2 the 40-byte owner id (or any enrolled token)
+    D->>C: 4827 00, authorized
+    C->>D: 4100 C-series status request
+    D->>C: c900 status snapshot (fragmented), then c421 pushes
 
-   4003 -> a1 04 00b95569 | a3 01 20 | a4 02 00f0                a3 logged and unused; a4 client MTU ceiling 0xf000 (no limit)
-   4803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 44 | a4 01 01 | a5 01 02
-             a1 base capability (0x02 AES, constant), a2 MTU = min(client a4, port cap) = 253, a3 advanced capability
-             (0x04 ECDH; 44 on every current build), a4 build constant 01, a5 authMethod 02 (encrypted)
+.. note::
+   :collapsible: closed
 
-   4029 -> a1 04 00b95569
-   4829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 11 "APCDKKE0000000001" | a5 06 aabbccddee01
-             a1 fixed 03, a2 chip, a3 protocol-library version (constant), a4 serial, 17 B, a5 MAC
-             plaintext 00a10103a2054553503332a307302e302e302e33a411415043444b4b4530303030303030303031a506aabbccddee01
+   .. code-block:: text
 
-   4005 -> a1 04 00b95569 | a3 01 20 | a4 02 fd00 | a5 01 44 | a6 01 02
-             a4 the 0803 MTU echoed (not read), a5 method: ECDH, a6 = the 0803 a5 authMethod
-   4805 <- 00
+      4001 -> a1 04 00b95569                                        a1 timestamp
+      4801 <- 00 | a1 01 01                                         status 00, a1 fixed 01
 
-   4021 -> a1 40 <client P-256 point X||Y, 64 B>
-   4821 <- 00 | a1 40 <device P-256 point X||Y, 64 B>             ss = ECDH X (32 B); key ss[:16], nonce ss[16:28]
+      4003 -> a1 04 00b95569 | a3 01 20 | a4 02 00f0                a3 logged and unused; a4 client MTU ceiling 0xf000 (no limit)
+      4803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 44 | a4 01 01 | a5 01 02
+                a1 base capability (0x02 AES, constant), a2 MTU = min(client a4, port cap) = 253, a3 advanced capability
+                (0x04 ECDH; 44 on every current build), a4 build constant 01, a5 authMethod 02 (encrypted)
 
-   4022 -> a1 04 00b95569 | a3 04 f0f1ffff | a5 1a "CET-1CEST,M3.5.0,M10.5.0/3"
-             a3 UTC offset, int32 LE seconds, west positive (-3600 for CET), a5 POSIX TZ, length varies
-   4822 <- 00
+      4029 -> a1 04 00b95569
+      4829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 11 "APCDKKE0000000001" | a5 06 aabbccddee01
+                a1 fixed 03, a2 chip, a3 protocol-library version (constant), a4 serial, 17 B, a5 MAC
+                plaintext 00a10103a2054553503332a307302e302e302e33a411415043444b4b4530303030303030303031a506aabbccddee01
 
-   4027 -> a1 04 00b95569 | a2 28 "0000000000000000000000000000000000000000"
-             a2 the 40-byte owner id (or any enrolled token)
-   4827 <- 00                                                    authorized; no button needed for an enrolled id
+      4005 -> a1 04 00b95569 | a3 01 20 | a4 02 fd00 | a5 01 44 | a6 01 02
+                a4 the 0803 MTU echoed (not read), a5 method: ECDH, a6 = the 0803 a5 authMethod
+      4805 <- 00
 
-   4100 -> a1 01 21 | fe 05 03 00b95569                          C-series status request
-   c900 <- status snapshot (fragmented, 253 + rest), then c421 pushes
+      4021 -> a1 40 <client P-256 point X||Y, 64 B>
+      4821 <- 00 | a1 40 <device P-256 point X||Y, 64 B>             ss = ECDH X (32 B); key ss[:16], nonce ss[16:28]
+
+      4022 -> a1 04 00b95569 | a3 04 f0f1ffff | a5 1a "CET-1CEST,M3.5.0,M10.5.0/3"
+                a3 UTC offset, int32 LE seconds, west positive (-3600 for CET), a5 POSIX TZ, length varies
+      4822 <- 00
+
+      4027 -> a1 04 00b95569 | a2 28 "0000000000000000000000000000000000000000"
+                a2 the 40-byte owner id (or any enrolled token)
+      4827 <- 00                                                    authorized; no button needed for an enrolled id
+
+      4100 -> a1 01 21 | fe 05 03 00b95569                          C-series status request
+      c900 <- status snapshot (fragmented, 253 + rest), then c421 pushes
 
 Frame lengths of the app's A1783 sends (plaintext + 26): ``4001`` 32, ``4003`` 39, ``4029`` 32, ``4005`` 45, ``4021`` 92, ``4022`` 62 (a 22-byte TZ such as ``EST5EDT,M3.2.0,M11.1.0``; 66 with the 26-byte CET string above), ``4027`` 74; a bind adds ``4023`` (70 B plaintext: ``a1``, ``a2`` account, ``a3`` serial, ``a4``; 96 B frame).
 
@@ -188,22 +235,46 @@ On the A2345 the app also sends ``a2`` on every negotiation request except ``402
 Cleartext ECDH, worked example (A91B2)
 ======================================
 
-.. code-block:: text
+.. mermaid::
 
-   0001 -> a1 04 00b95569 | a2 28 <account, 40 B>                 a2 optional
-   0801 <- 00 | a1 01 01
-   0003 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0
-   0803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 44 | a4 01 01 | a5 01 00      authMethod 0 (cleartext)
-   0029 -> a1 04 00b95569 | a2 28 <account>
-   0829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 10 "AFYJTB0000000001" | a5 06 aabbccddee03
-   0005 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0 | a5 01 40      ECDH; no a6
-   0805 <- 00
-   0021 -> a1 40 <client point, 64 B>
-   0821 <- 00 | a1 40 <device point, 64 B>                       link authorized here (cleartext connect)
-   4022 -> (CBC under ss[:16] / ss[16:32]) a1 ts, a2 28 <account>, a3 UTC offset, a5 TZ
-   4822 <- (CBC) 00
-   4200 -> (CBC) a1 01 21 | fe 05 03 00b95569                    Prime status request
-   4a00 <- (CBC) status snapshot
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 0001 a1 timestamp, a2 account (optional)
+    D->>C: 0801 00, a1 01
+    C->>D: 0003 a1 timestamp, a2 account, a3, a4
+    D->>C: 0803 00, a2 MTU, a3 44, a5 00 authMethod 0 (cleartext)
+    C->>D: 0029 a1 timestamp, a2 account
+    D->>C: 0829 00, a2 chip, a3 protocol-library version, a4 serial, a5 MAC
+    C->>D: 0005 a5 40 ECDH, no a6
+    D->>C: 0805 00
+    C->>D: 0021 a1 client point
+    D->>C: 0821 00, a1 device point
+    Note over C,D: link authorized here (cleartext connect)<br/>CBC under ss[:16] / ss[16:32] from 4022
+    C->>D: 4022 a1 ts, a2 account, a3 UTC offset, a5 TZ
+    D->>C: 4822 00
+    C->>D: 4200 Prime status request
+    D->>C: 4a00 status snapshot
+
+.. note::
+   :collapsible: closed
+
+   .. code-block:: text
+
+      0001 -> a1 04 00b95569 | a2 28 <account, 40 B>                 a2 optional
+      0801 <- 00 | a1 01 01
+      0003 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0
+      0803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 44 | a4 01 01 | a5 01 00      authMethod 0 (cleartext)
+      0029 -> a1 04 00b95569 | a2 28 <account>
+      0829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 10 "AFYJTB0000000001" | a5 06 aabbccddee03
+      0005 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0 | a5 01 40      ECDH; no a6
+      0805 <- 00
+      0021 -> a1 40 <client point, 64 B>
+      0821 <- 00 | a1 40 <device point, 64 B>                       link authorized here (cleartext connect)
+      4022 -> (CBC under ss[:16] / ss[16:32]) a1 ts, a2 28 <account>, a3 UTC offset, a5 TZ
+      4822 <- (CBC) 00
+      4200 -> (CBC) a1 01 21 | fe 05 03 00b95569                    Prime status request
+      4a00 <- (CBC) status snapshot
 
 After a cleartext connect the app's ``4022`` carries ``a2`` account; after an encrypted one it doesn't.
 
@@ -291,18 +362,38 @@ Legacy confer
 
 The 2024-era path, still the F3800's. Every negotiation frame is cleartext (flag nibble ``0``) and there is no key exchange. A2345 example:
 
-.. code-block:: text
+.. mermaid::
 
-   0001 -> a1 04 00b95569 | a2 28 <account, 40 B>                  connect: installs the bootstrap key
-   0801 <- 00 | a1 01 01
-   0003 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0
-   0803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 04 | a4 01 01        a3 04 (ECDH bit) but no a5: legacy
-   0029 -> a1 04 00b95569 | a2 28 <account>
-   0829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 10 "ASHQJB0000000001" | a5 06 aabbccddee02
-   0005 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0 | a5 01 02      no a6
-   0805 <- 00
-   0022 -> (CBC under the bootstrap key) a1 ts, a3 UTC offset, a5 TZ
-   0822 <- (CBC under the bootstrap key) 00 | a1 10 <16-byte session key> + PKCS7
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    Note over C,D: cleartext, flag nibble 0
+    C->>D: 0001 a1 timestamp, a2 account (connect: installs the bootstrap key)
+    D->>C: 0801 00, a1 01
+    C->>D: 0003 a1 timestamp, a2 account, a3, a4
+    D->>C: 0803 a3 04 (ECDH bit) but no a5: legacy
+    C->>D: 0029 a1 timestamp, a2 account
+    D->>C: 0829 00, a2 chip, a3 protocol-library version, a4 serial, a5 MAC
+    C->>D: 0005 a5 02, no a6
+    D->>C: 0805 00
+    C->>D: 0022 (CBC under the bootstrap key) a1 ts, a3 UTC offset, a5 TZ
+    D->>C: 0822 (CBC under the bootstrap key) 00, a1 16-byte session key
+
+.. note::
+   :collapsible: closed
+
+   .. code-block:: text
+
+      0001 -> a1 04 00b95569 | a2 28 <account, 40 B>                  connect: installs the bootstrap key
+      0801 <- 00 | a1 01 01
+      0003 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0
+      0803 <- 00 | a1 01 02 | a2 02 fd00 | a3 01 04 | a4 01 01        a3 04 (ECDH bit) but no a5: legacy
+      0029 -> a1 04 00b95569 | a2 28 <account>
+      0829 <- 00 | a1 01 03 | a2 05 "ESP32" | a3 07 "0.0.0.3" | a4 10 "ASHQJB0000000001" | a5 06 aabbccddee02
+      0005 -> a1 04 00b95569 | a2 28 <account> | a3 01 20 | a4 02 00f0 | a5 01 02      no a6
+      0805 <- 00
+      0022 -> (CBC under the bootstrap key) a1 ts, a3 UTC offset, a5 TZ
+      0822 <- (CBC under the bootstrap key) 00 | a1 10 <16-byte session key> + PKCS7
 
 - Bootstrap: key = the first 16 ASCII bytes of the ``0001`` ``a2`` account. With no ``a2`` it is ``ANKER_DEFAULT_AC``, from the default account ``ANKER_DEFAULT_ACCOUNT_1``, a string in both the Prime module and the A91B2 controller firmware. IV = the serial's 16 ASCII bytes (``0829 a4``). Nothing compares the account with a stored or bound one.
 - ``0822 a1`` is a fresh device-generated 16-byte key; every later frame uses it, with the IV still the serial. In capability mode 2 the device installs it XORed with the request's 16-byte ``a4``; in mode 1 as is.
@@ -321,7 +412,9 @@ The 2024-era path, still the F3800's. Every negotiation frame is cleartext (flag
      * - C-series Gen 2 module v0.3.3.0
        - yes; the A1783 runs ``auth_mode 2`` from first boot
 
-- On the A17C1 Solarbank 2 the legacy confer succeeds with no account check, and a Solarbank 1 schedule (``405e``) sent after it factory-resets the unit.
+.. warning::
+
+   On the A17C1 Solarbank 2 the legacy confer succeeds with no account check, and a Solarbank 1 schedule (``405e``) sent after it factory-resets the unit.
 
 .. _technical-negotiation-field-reference:
 

@@ -67,6 +67,16 @@ Session
 - Telemetry arrives as ``c405`` in three fragments: frames of 253, 253 and 39 B, each fragment's first payload byte ``(index << 4) | count`` = ``13``, ``23``, ``33``. Reassemble the ciphertext first, then decrypt: 511 B of cleartext.
 - The device also pushes ``4409`` = ``a1 01 31, a2 02 01 00, a3 02 01 2f``.
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    D->>C: c405 fragment, first payload byte 13, 253 B frame
+    D->>C: c405 fragment, first payload byte 23, 253 B frame
+    D->>C: c405 fragment, first payload byte 33, 39 B frame
+    Note over C: reassemble the ciphertext first, then decrypt: 511 B of cleartext
+
 .. _technical-solarbank-telemetry-c405:
 
 Telemetry (``c405``)
@@ -264,52 +274,55 @@ Worked example: Solarbank 2 ``c405``
 
 A SolixBLE capture, 511 B of cleartext: battery 58 %, no solar, discharging 50 W to the home in manual mode.
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a1 01 31                       routing: device -> BLE
-   a2 11 00 "APCGQ80000000001"    serial
-   a3 02 01 3a                    SoC 58 %
-   a4 02 01 01                    (app: second SoC value)
-   a5 03 02 0000                  error code 0
-   a6 05 03 0100060a              firmware
-   a7 05 03 00000631              controller firmware
-   a8 05 03 00030306              expansion firmware
-   a9 02 01 00                    deg C
-   aa 02 01 11                    temperature 17 deg C
-   ab 05 03 00000000              solar input 0 W
-   ac 05 03 f4010000              AC output 500 = 50.0 W
-   ad 02 01 3a                    aggregate SoC 58 %
-   ae 02 01 00, af 02 01 00       (no field)
-   b0 05 03 00000000              charge power 0 W
-   b1 05 03 e0bd0200              solar yield 179680 = 17.968 kWh
-   b2 05 03 723c0a00              charged energy 670834 = 6.70834 kWh
-   b3 05 03 8d840200              output energy 165005 = 16.5005 kWh
-   b4 02 01 05                    output cut-off 5 %
-   b5 02 01 04                    low-power input 4
-   b6 02 01 05                    input cut-off 5 %
-   b7 05 03 88130000              discharge power 5000 = 50.00 W
-   b8 02 01 01, b9 02 01 00, ba 05 03 28000000, bb 02 01 00        (no field: 1, 0, 40, 0)
-   bc bd be bf 05 03 00000000     no grid flow, no grid energy
-   c0 11 00 00 (x16)              (empty string)
-   c1 02 01 00                    (no field)
-   c2 03 02 2003                  maximum load 800 W
-   c4 05 03 f4010000              house demand 50.0 W
-   c5 02 01 00                    (no field)
-   c6 02 01 01                    usage mode 1 (manual)
-   c7 03 02 3200                  home load preset 50 W
-   c8 05 03 00000000              AC sockets 0 W
-   c9 05 03 06000000              consumed energy 0.0006 kWh
-   ca cb cc cd 05 03 00000000     PV inputs 1-4: 0 W
-   d2 02 01 00                    light mode normal
-   d3 05 03 f4010000              output power 50.0 W
-   d4 ... df                      six empty 16-byte strings, each followed by a u16 0
-   e0 02 01 02                    grid status 2
-   e1 02 01 01                    light off
-   e2 ... e9 02 01 00             (no field)
-   ea 02 01 01                    (no field)
-   fe 05 03 00b95569              clock
-   fb 05 03 00000000              grid export allowed
-   fc 16 04 01 01 01 01 00 01 01 01 01 01 01 00 (x10)   capability array
+   .. code-block:: text
+
+      a1 01 31                       routing: device -> BLE
+      a2 11 00 "APCGQ80000000001"    serial
+      a3 02 01 3a                    SoC 58 %
+      a4 02 01 01                    (app: second SoC value)
+      a5 03 02 0000                  error code 0
+      a6 05 03 0100060a              firmware
+      a7 05 03 00000631              controller firmware
+      a8 05 03 00030306              expansion firmware
+      a9 02 01 00                    deg C
+      aa 02 01 11                    temperature 17 deg C
+      ab 05 03 00000000              solar input 0 W
+      ac 05 03 f4010000              AC output 500 = 50.0 W
+      ad 02 01 3a                    aggregate SoC 58 %
+      ae 02 01 00, af 02 01 00       (no field)
+      b0 05 03 00000000              charge power 0 W
+      b1 05 03 e0bd0200              solar yield 179680 = 17.968 kWh
+      b2 05 03 723c0a00              charged energy 670834 = 6.70834 kWh
+      b3 05 03 8d840200              output energy 165005 = 16.5005 kWh
+      b4 02 01 05                    output cut-off 5 %
+      b5 02 01 04                    low-power input 4
+      b6 02 01 05                    input cut-off 5 %
+      b7 05 03 88130000              discharge power 5000 = 50.00 W
+      b8 02 01 01, b9 02 01 00, ba 05 03 28000000, bb 02 01 00        (no field: 1, 0, 40, 0)
+      bc bd be bf 05 03 00000000     no grid flow, no grid energy
+      c0 11 00 00 (x16)              (empty string)
+      c1 02 01 00                    (no field)
+      c2 03 02 2003                  maximum load 800 W
+      c4 05 03 f4010000              house demand 50.0 W
+      c5 02 01 00                    (no field)
+      c6 02 01 01                    usage mode 1 (manual)
+      c7 03 02 3200                  home load preset 50 W
+      c8 05 03 00000000              AC sockets 0 W
+      c9 05 03 06000000              consumed energy 0.0006 kWh
+      ca cb cc cd 05 03 00000000     PV inputs 1-4: 0 W
+      d2 02 01 00                    light mode normal
+      d3 05 03 f4010000              output power 50.0 W
+      d4 ... df                      six empty 16-byte strings, each followed by a u16 0
+      e0 02 01 02                    grid status 2
+      e1 02 01 01                    light off
+      e2 ... e9 02 01 00             (no field)
+      ea 02 01 01                    (no field)
+      fe 05 03 00b95569              clock
+      fb 05 03 00000000              grid export allowed
+      fc 16 04 01 01 01 01 00 01 01 01 01 01 01 00 (x10)   capability array
 
 .. _technical-solarbank-solarbank-commands:
 
@@ -514,6 +527,22 @@ Smart plug (A17X8)
      - timer request
      - -- -> ``087f`` with ``a2`` = the timer status (below)
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 40
+      bitWidth: 24
+  ---
+  packet-beta
+  title 007c a5, 20:00 = a5 03 02 00 14
+  0-7: "tag a5"
+  8-15: "len 03"
+  16-23: "type 02"
+  24-31: "minute 00"
+  32-39: "hour 14 (20)"
+
 - **Weekdays are a list, not a bitmask:** one byte per day, 1 Monday ... 7 Sunday, 1 to 7 bytes (``01 02 05`` = Monday, Tuesday, Friday). The Prime chargers' schedules use a bitmask instead (:ref:`technical-prime-anker-prime-chargers-charging-station-and-power-bank`).
 - The app allows 24 schedules by default; the limit comes from the cloud's ``timing_limit`` device attribute (app code).
 - The app's plug command class also names ``0079`` ``setMomenryPortSwitch``, ``007b`` (a second countdown command) and ``007d`` (a request) (app code).
@@ -545,6 +574,21 @@ Smart plug (A17X8)
      - timer status: ``[0:3]`` delay seconds : minutes : hours, ``[3]`` the state to switch to, ``[4]`` mode (0 inactive, 2 paused, 3 running), ``[5:8]`` elapsed seconds : minutes : hours
    * - ``fe``
      - timestamp
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 32
+      bitWidth: 32
+  ---
+  packet-beta
+  title ad timer status
+  0-23: "[0:3] delay seconds : minutes : hours"
+  24-31: "[3] the state to switch to"
+  32-39: "[4] mode: 0 inactive, 2 paused, 3 running"
+  40-63: "[5:8] elapsed seconds : minutes : hours"
 
 ``a3`` reads 0 and ``ae`` reads 1 in every frame of a third-party device test, schedule or none.
 

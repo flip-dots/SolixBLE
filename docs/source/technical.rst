@@ -63,6 +63,13 @@ Most of these products split the work between two chips:
 
 Both speak the same ``ff09`` frames to each other over UART, and the cloud carries the same frames over MQTT.
 
+.. mermaid::
+
+  flowchart LR
+      Client["BLE client"] <-- "BLE, ff09" --> Comms
+      Cloud["Cloud"] <-- "MQTT, ff09" --> Comms
+      Comms["Comms chip<br/>negotiation, encryption, authorization"] <-- "UART, ff09<br/>opcode >= 0x40" --> MCU["Device controller<br/>telemetry and control"]
+
 .. _technical-hub-products-and-firmware:
 
 Products and firmware

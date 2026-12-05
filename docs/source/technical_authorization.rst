@@ -82,7 +82,9 @@ How a link becomes authorized
      - encrypted ECDH, ``4027``
      - ``4827 00`` once ``a2`` is enrolled; a new id needs one press of the Power button
 
-``0027`` on an ``auth_mode 0`` unit answers ``00`` and drops the link 19 ms later, so a client must not send it there.
+.. warning::
+
+   ``0027`` on an ``auth_mode 0`` unit answers ``00`` and drops the link 19 ms later, so a client must not send it there.
 
 .. _technical-authorization-0027-getauthentication:
 
@@ -104,6 +106,22 @@ How a link becomes authorized
      - ``00`` on a correct password (or no ``a3`` with the account saved); ``0a`` / ``0b`` on a wrong one
    * - 0 or >= 4
      - ``00``, then the module disconnects; also ``auth_mode`` 3 with no ``a3`` and no account saved
+
+.. mermaid::
+
+  flowchart TD
+      req["0027 (getAuthentication)"]
+      req -- "a2 missing or > 63 B, a password > 16 B, a policy hook missing,<br/>on module v0.3.3.0 also not ECDH-done or not encrypted" --> r01["01"]
+      req --> mode{"auth_mode?"}
+      mode -- "1" --> m1["00 when an account is saved<br/>or the binding time window is open"]
+      mode -- "2" --> enr{"this a2 enrolled?"}
+      enr -- yes --> ok2["00"]
+      enr -- no --> win["09 a1 u16 LE auth_timeout:<br/>a confirmation window opens"]
+      win -- "the device's button is pressed" --> grant["unsolicited 4827 00 on 030101,<br/>a2 enrolled"]
+      win -- "nobody presses" --> drop["the link drops auth_timeout + 5 s later"]
+      mode -- "3" --> m3["00 on a correct password (or no a3 with the account saved),<br/>0a / 0b on a wrong one"]
+      mode -- "0 or >= 4" --> m0["00, then the module disconnects"]
+      mode -- "3 with no a3 and no account saved" --> m0
 
 - ``01``: ``a2`` missing or > 63 B, a password > 16 B, a policy hook missing; on module v0.3.3.0 also "not ECDH-done or not encrypted".
 - ``a2`` is any byte string of 1-63 B. The module checks only whether it is already enrolled; no length or content selects a different path (module v0.2.9.7 and v0.3.3.0). Each new value costs one press; an enrolled value is accepted silently from then on.
@@ -150,6 +168,20 @@ Registration on a unit with no enrolled client (A2345):
      - reconnect with the same token
      - ``4827 00`` at once, no button
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: 4027 with a new token in a2
+    D->>C: 09 a1 02 1e00, awaiting confirmation, 30 s
+    Note over D: the side button is pressed
+    D->>C: unsolicited 4827 00 on 030101
+    C->>D: 4200 / 420a / 420b
+    D->>C: 4303 + ca00 telemetry
+    C->>D: reconnect with the same token
+    D->>C: 4827 00 at once, no button
+
 .. _technical-authorization-authorize-timer:
 
 Authorize timer
@@ -177,6 +209,16 @@ Forwarding gate
    * - Prime v0.2.9.7
      - logs ``ble not auth, not transfer`` and forwards anyway
      - dropped while unauthorized
+
+.. mermaid::
+
+  flowchart TD
+      req["client -> controller, link unauthorized"]
+      req --> b{"module build?"}
+      b -- "C-series Gen 2 v0.3.3.0" --> g1["forwarded only when authorized"]
+      b -- "C-series Gen 2 v0.3.0.6" --> g2["logs ble not auth, not transfer<br/>and forwards anyway"]
+      b -- "Prime v0.2.9.7" --> g3["logs ble not auth, not transfer<br/>and forwards anyway"]
+      g3 --> back["controller -> client: dropped while unauthorized"]
 
 So on an unauthorized Prime link a request reaches the controller but its reply never reaches the client: an unauthorized encrypted-outer A91B2 link gets no reply to ``4057``, ``4100``, ``4200`` or ``4300``, while the same ``4200 a1 01 21`` on an authorized link returns the ``4a00`` snapshot within half a second.
 

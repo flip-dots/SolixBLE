@@ -87,6 +87,21 @@ anker-solix-api names the A5191 "V1 Smart EV Charger"; the app also carries A519
 
 **Times** (``0100 b5`` / ``b6``, ``0106 a3``-``a6``, and the ``0405`` ``b5`` / ``b6`` and ``e7``-``ea`` that report them): type ``02``, value hour * 256 + minute, so the bytes are minute then hour (20:00 = ``03 02 00 14``) (anker-solix-api).
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 32
+      bitWidth: 32
+  ---
+  packet-beta
+  title 20:00 = 03 02 00 14
+  0-7: "len 03"
+  8-15: "type 02"
+  16-23: "minute 00"
+  24-31: "hour 14 (20)"
+
 The app sends charge control through its device SDK as the action ``action_control_charging {controlType: 1 start / 2 stop / 3 start now / 4 boost}`` (app code).
 
 Frames (anker-solix-api):

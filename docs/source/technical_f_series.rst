@@ -62,6 +62,22 @@ Session
 
 As on the first-generation C-series: requests ``a1 01 21 <fields> fe 05 03 <u32 LE epoch>`` on ``03000f``, replies ``00 a1 01 31``, response = request ``| 0x0800``. The F3800 streams nothing after negotiation until it receives ``4040 a1 01 21`` (SolixBLE).
 
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    C->>D: request on 03000f: a1 01 21, fields, fe 05 03 u32 LE epoch
+    D->>C: reply (request | 0x0800): 00 a1 01 31
+
+.. mermaid::
+
+  sequenceDiagram
+    participant C as Client
+    participant D as Device
+    Note over D: F3800: streams nothing after negotiation until 4040
+    C->>D: 4040 a1 01 21
+
 .. _technical-f-series-commands:
 
 Commands
@@ -390,55 +406,58 @@ Worked example: F2600 ``c840``, AC charging
 
 A SolixBLE capture: an F2600 charging from the wall at 1444 W with a 280 W load on the AC output; firmware v3.4.6, battery 64 %.
 
-.. code-block:: text
+.. note::
+   :collapsible: closed
 
-   a1 01 31                       routing: device -> BLE
-   a2 05 03 00000000              AC timer remaining 0 s
-   a3 05 03 00000000              DC timer remaining 0 s
-   a4 03 02 0900                  time to full 0.9 h
-   a5 03 02 a405                  AC input 1444 W
-   a6 03 02 1801                  AC output 280 W
-   a7 a8 a9 03 02 0000            USB-C 1-3: 0 W
-   aa ab 03 02 0000               USB-A 1-2: 0 W
-   ac ad 03 02 0000               12 V outputs 1-2: 0 W
-   ae 03 02 0000                  DC input 0 W
-   af 03 02 a405                  total input 1444 W
-   b0 03 02 1801                  total output 280 W
-   b1 b2 03 02 0000               (no field)
-   b3 03 02 5a01                  firmware 346 = v3.4.6
-   b4 03 02 2e01, b5 03 02 7400, b6 03 02 6c00, b7 03 02 0000, b8 03 02 7500         (no field: 302, 116, 108, 0, 117)
-   b9 03 02 0000                  expansion firmware 0
-   ba 03 02 5a01                  controller firmware v3.4.6
-   bb 03 02 0100                  AC output on
-   bc 02 01 02                    charge source AC
-   bd 02 01 22                    temperature 34 deg C
-   be 02 01 00                    expansion temperature 0
-   bf 02 01 02                    2 (charging)
-   c0 02 01 00                    (no field)
-   c1 02 01 40                    battery 64 %
-   c2 02 01 00                    expansion SoC 0
-   c3 02 01 64                    SoH 100 %
-   c4 02 01 00, c5 02 01 00       expansion SoH 0, 0 expansions
-   c6 c7 c8 c9 ca 02 01 00        USB-C 1-3, USB-A 1-2 off
-   cb cc 02 01 00                 12 V outputs off
-   cd ce 02 01 00                 (no field)
-   cf 02 01 00                    LED light off
-   d0 11 00 "AZV3NM0000000001"    serial
-   d1 03 02 a005                  AC charge limit 1440 W
-   d2 03 02 0000                  device timeout 0
-   d3 03 02 1400                  display timeout 20 s
-   d4 03 02 3c00, d5 03 02 0000, d6 03 02 0000                                       (no field: 60, 0, 0)
-   d7 02 01 01                    AC output switch on
-   d8 02 01 00                    DC output switch off
-   d9 02 01 03                    display brightness high
-   da 02 01 3c                    AC frequency 60 Hz
-   db 02 01 00                    power saving off
-   dc 02 01 00                    LED light off
-   dd 02 01 01                    deg F
-   de 02 01 00                    display off
-   f8 15 04 00 00 00 00 01 00 (x16)  output modes
-   fd 0a 00 "A1781_5Ah"           type string
-   fe 05 03 00b95569              timestamp
+   .. code-block:: text
+
+      a1 01 31                       routing: device -> BLE
+      a2 05 03 00000000              AC timer remaining 0 s
+      a3 05 03 00000000              DC timer remaining 0 s
+      a4 03 02 0900                  time to full 0.9 h
+      a5 03 02 a405                  AC input 1444 W
+      a6 03 02 1801                  AC output 280 W
+      a7 a8 a9 03 02 0000            USB-C 1-3: 0 W
+      aa ab 03 02 0000               USB-A 1-2: 0 W
+      ac ad 03 02 0000               12 V outputs 1-2: 0 W
+      ae 03 02 0000                  DC input 0 W
+      af 03 02 a405                  total input 1444 W
+      b0 03 02 1801                  total output 280 W
+      b1 b2 03 02 0000               (no field)
+      b3 03 02 5a01                  firmware 346 = v3.4.6
+      b4 03 02 2e01, b5 03 02 7400, b6 03 02 6c00, b7 03 02 0000, b8 03 02 7500         (no field: 302, 116, 108, 0, 117)
+      b9 03 02 0000                  expansion firmware 0
+      ba 03 02 5a01                  controller firmware v3.4.6
+      bb 03 02 0100                  AC output on
+      bc 02 01 02                    charge source AC
+      bd 02 01 22                    temperature 34 deg C
+      be 02 01 00                    expansion temperature 0
+      bf 02 01 02                    2 (charging)
+      c0 02 01 00                    (no field)
+      c1 02 01 40                    battery 64 %
+      c2 02 01 00                    expansion SoC 0
+      c3 02 01 64                    SoH 100 %
+      c4 02 01 00, c5 02 01 00       expansion SoH 0, 0 expansions
+      c6 c7 c8 c9 ca 02 01 00        USB-C 1-3, USB-A 1-2 off
+      cb cc 02 01 00                 12 V outputs off
+      cd ce 02 01 00                 (no field)
+      cf 02 01 00                    LED light off
+      d0 11 00 "AZV3NM0000000001"    serial
+      d1 03 02 a005                  AC charge limit 1440 W
+      d2 03 02 0000                  device timeout 0
+      d3 03 02 1400                  display timeout 20 s
+      d4 03 02 3c00, d5 03 02 0000, d6 03 02 0000                                       (no field: 60, 0, 0)
+      d7 02 01 01                    AC output switch on
+      d8 02 01 00                    DC output switch off
+      d9 02 01 03                    display brightness high
+      da 02 01 3c                    AC frequency 60 Hz
+      db 02 01 00                    power saving off
+      dc 02 01 00                    LED light off
+      dd 02 01 01                    deg F
+      de 02 01 00                    display off
+      f8 15 04 00 00 00 00 01 00 (x16)  output modes
+      fd 0a 00 "A1781_5Ah"           type string
+      fe 05 03 00b95569              timestamp
 
 .. _technical-f-series-f2000-0408-mqtt-state_info:
 
@@ -658,6 +677,19 @@ The F3800 reports up to six expansion batteries on ``param_info`` (anker-solix-a
    * - ``[28:38]``
      - type, 10 ASCII
 
+.. mermaid::
+
+  packet-beta
+  title F3800 expansion record (a4-a9)
+  0-127: "[0:16] serial, 16 ASCII"
+  128-151: "[16:19] (no field listed)"
+  152-159: "[19] temperature deg C, signed"
+  160-167: "[20] (no field listed)"
+  168-175: "[21] SoC %"
+  176-183: "[22] SoH %"
+  184-223: "[23:28] (no field listed)"
+  224-303: "[28:38] type, 10 ASCII"
+
 The app's expansion model (app code) also names ``heatingFilmOpened``, ``isLightBlink``, ``lightOff``, ``powerOff``, ``errorCode``, ``equalType`` and ``batteryPackType``.
 
 .. _technical-f-series-power-panel-0410:
@@ -666,6 +698,15 @@ Power panel (``0410``)
 ----------------------
 
 With a home power panel, the F3800 reports the panel and up to two linked stations (anker-solix-api): ``a2[0:16]`` panel serial; ``a3`` / ``a4`` each ``[0:16]`` station serial, ``[19]`` SoC %, ``[20]`` temperature deg C (signed); ``a5`` / ``a6`` the stations' part numbers. ``0804`` has no mapped fields.
+
+.. mermaid::
+
+  packet-beta
+  title F3800 linked station record (a3 / a4)
+  0-127: "[0:16] station serial"
+  128-151: "[16:19] (no field listed)"
+  152-159: "[19] SoC %"
+  160-167: "[20] temperature deg C (signed)"
 
 .. _technical-f-series-network-message-0407:
 

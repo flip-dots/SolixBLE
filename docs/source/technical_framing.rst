@@ -18,6 +18,25 @@ Layout
    ff09 1b00 030001 0803 00a10102a202fd00a30144a40101a50100 fd
         len 27, pattern 030001, cmd 0803, payload: status 00 + TLVs, checksum fd
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 72
+      bitWidth: 16
+  ---
+  packet-beta
+  title ff09 1b00 030001 0803 00a10102a202fd00a30144a40101a50100 fd
+  0-15: "ff09 (2B)"
+  16-31: "len 27, 1b00 LE (2B)"
+  32-55: "pattern 030001 (3B)"
+  56-71: "cmd 0803 (2B)"
+  72-207: "payload: status 00 + TLVs"
+  208-215: "checksum fd (1B)"
+
+.. seealso:: :doc:`protocols`
+
 The checksum is the XOR of every preceding byte, ``ff09`` included. The frame carries no other integrity check. Payload-level checks differ by family and payload: large schedule records carry a CRC32 tag; OTA images are checked by the device, by CRC32 on the A1340 1.6.1 and by CRC32 plus a P-256 ECDSA signature from A1340 1.6.2.
 
 .. _technical-framing-pattern:
@@ -80,6 +99,20 @@ cmd
 
 ``msgtype = (cmd[0] & 0x0f) << 8 | cmd[1]``; a response is the request ``| 0x0800``. The high nibble of ``cmd[0]`` holds link flags, independent of the message. SolixBLE's ``Packet`` reads the header as ``composer`` and ``channel`` (pattern), and ``fragmented``, ``encrypted``, ``response`` (``0x0800``), ``message`` (the low 11 bits) and ``msgtype`` (cmd).
 
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 8
+      bitWidth: 120
+  ---
+  packet-beta
+  title cmd (2B)
+  0-3: "link flags, high nibble of cmd[0]"
+  4-4: "response 0x0800"
+  5-15: "message, the low 11 bits"
+
 .. list-table::
    :header-rows: 1
 
@@ -95,6 +128,14 @@ cmd
 ``c900`` = flags ``0xc0`` + msgtype ``0x900``, the response to ``0x100``. The same msgtype arrives as ``4900`` (flag ``0x40`` only) when the reply fits one write: an A1783's one-byte decrypt-failure ``01`` ("Status byte") comes back ``4900``, on the same channel as the fragmented ``c900`` snapshot. MQTT frames carry flag nibble ``0`` (``0421``, not ``c421``), so ``0425``, ``4425`` and ``c425`` are one message. Key on the msgtype, never the literal cmd.
 
 **The comms-chip boundary.** On the app channels (``0x0f`` / ``0x11``) a msgtype with ``(opcode & ~0x800) < 0x40`` is handled by the comms chip (negotiation, admin, WiFi, OTA); ``>= 0x40`` is forwarded unchanged to the device controller. One dispatch table serves every port (BLE, controller UART, cloud), keyed by channel alone.
+
+.. mermaid::
+
+  flowchart TD
+      req["msgtype on an app channel (0x0f / 0x11)"]
+      req --> op{"(opcode & ~0x800) < 0x40?"}
+      op -- yes --> chip["handled by the comms chip<br/>(negotiation, admin, WiFi, OTA)"]
+      op -- no --> ctrl["forwarded unchanged to the device controller"]
 
 .. list-table::
    :header-rows: 1
@@ -161,9 +202,24 @@ A response payload starts with a 1-byte status; pushes have none, so a ``c900`` 
 
 - ``00`` success, ``01`` fail, ``02`` account check failed and ``04`` parameter check failed (a required field missing) are the module's wire codes.
 - A session frame that fails to decrypt under the link's current key gets a one-byte ``01`` from the comms module itself (module v0.3.3.0), on the request's own pattern and sealed under the current key: a ``4100`` sent under a stale session is answered ``4900 01`` on ``03000f`` instead of ``c900`` on ``03010f``. The frame isn't relayed to the device controller and the link stays up, so every such frame gets the same 17-byte reply (``01`` + tag) until the client renegotiates. This is the case when two clients share one BLE connection, for example through a relay: the module keeps one session key per link, and the second client's ECDH replaces the first's (:ref:`technical-authorization-client-checklist`).
+
+  .. mermaid::
+
+    sequenceDiagram
+      participant C as Client
+      participant M as Comms module
+      participant K as Device controller
+      C->>M: 4100 under a stale session, on 03000f
+      M->>C: 4900 01 on 03000f, sealed under the current key (17 bytes, 01 + tag)
+      Note over M,K: not relayed to the device controller, the link stays up
+
 - Codes above ``04`` are per opcode: ``4827`` ``09`` = awaiting the button, ``0827`` ``0a`` / ``0b`` = wrong password, ``0824`` ``23`` / ``24`` = WiFi connect failed / activation missing IP.
 - The OTA replies (``4064`` / ``0864`` device OTA, ``402f`` / ``082f`` module OTA data) and the device controller's ``0x80c`` OTA chunk reply use ``10`` / ``11`` / ``12`` for complete / image failed to finalize / resend. Outside OTA the modules send no ``11``.
-- The app names statuses through an enum (``success``, ``fail``, ``accountVerifyFailed``, ``timestampVerifyFailed``, ``parameterVerifyFailed``, ``noMoreData``, ``lowPower``, WiFi ``scanFailed`` ... ``activateCommFailed``, ``crc32VerifyFailed``, ``fireWarmVerifyFailed``, ``needAuthentication``, ``authPasswordWrong``, ``authRetryExceeded``), but it maps wire bytes onto that enum per opcode, so an enum ordinal is not a wire code.
+
+.. note::
+   :collapsible: closed
+
+   The app names statuses through an enum (``success``, ``fail``, ``accountVerifyFailed``, ``timestampVerifyFailed``, ``parameterVerifyFailed``, ``noMoreData``, ``lowPower``, WiFi ``scanFailed`` ... ``activateCommFailed``, ``crc32VerifyFailed``, ``fireWarmVerifyFailed``, ``needAuthentication``, ``authPasswordWrong``, ``authRetryExceeded``), but it maps wire bytes onto that enum per opcode, so an enum ordinal is not a wire code.
 
 .. _technical-framing-payload:
 
@@ -177,6 +233,32 @@ Negotiation frames (channel ``0x01``) carry untyped TLVs; session frames (channe
    negotiation   tag len value                 0803:  a1 01 02 , a2 02 fd00 , a3 01 44
    session       tag len type value            ca00:  a1 01 31 , a2 03 02 7a07 , b0 02 01 01 , fe 05 03 00b95569
                  (type byte counted in len)           marker    u16 0x077a     u8 1         4-byte epoch
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 64
+      bitWidth: 24
+  ---
+  packet-beta
+  title ca00 session payload a1 01 31 , a2 03 02 7a07 , b0 02 01 01 , fe 05 03 00b95569
+  0-7: "tag a1"
+  8-15: "len 01"
+  16-23: "marker 31"
+  24-31: "tag a2"
+  32-39: "len 03"
+  40-47: "type 02"
+  48-63: "u16 0x077a"
+  64-71: "tag b0"
+  72-79: "len 02"
+  80-87: "type 01"
+  88-95: "u8 1"
+  96-103: "tag fe"
+  104-111: "len 05"
+  112-119: "type 03"
+  120-151: "4-byte epoch 00b95569"
 
 .. list-table::
    :header-rows: 1
@@ -215,6 +297,19 @@ Routing marker
 --------------
 
 In session frames ``a1`` is a 1-byte routing marker: low nibble = source (1 BLE, 2 MQTT, 4 MQTT 2, 9 offline, ``a`` HTTPS event), high nibble = destination (2 device controller, 3 BLE / app, 7 troubleshoot topic).
+
+.. mermaid::
+
+  ---
+  config:
+    packet:
+      bitsPerRow: 8
+      bitWidth: 64
+  ---
+  packet-beta
+  title a1 routing marker (1B)
+  0-3: "destination, high nibble"
+  4-7: "source, low nibble"
 
 .. list-table::
    :header-rows: 1
