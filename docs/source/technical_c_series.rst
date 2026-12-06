@@ -100,6 +100,12 @@ An ack frame (Gen 2, MQTT form, flag nibble 0; checksum = XOR of every preceding
 
 .. mermaid::
 
+  ---
+  config:
+    packet:
+      bitsPerRow: 72
+      bitWidth: 16
+  ---
   packet-beta
   title Ack frame ff09 0e00 03010f 0857 00 a1 01 32 38
   0-15: "ff09"
