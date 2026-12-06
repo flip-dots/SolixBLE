@@ -551,25 +551,28 @@ def frame_header(cmd: str, pattern: str = "030001") -> Container:
     return Packet.parse(build_frame(pattern, cmd))
 
 
-def console_seeing_c300(**kwargs: Any) -> Console:
+def console_seeing_c300(token: str | None = None) -> Console:
     """
-    Return a console whose scanner reports the mock device as a negotiating
-    Anker device without a manufacturer record.
+    Return a console whose scanner finds the mock device.
 
-    :param kwargs: Passed through to the console.
+    It reports the device as a negotiating Anker device without a
+    manufacturer record.
+
+    :param token: Client token for the console.
     """
     advertisement = make_advertisement(service_uuids=[UUID_IDENTIFIER])
     return Console(
         scanner=scanner_reporting([(MOCK_BLE_DEVICE, advertisement)]),
+        token=token,
         reply_wait=0,
-        **kwargs,
     )
 
 
 async def connect_console(console: Console, mock_bluetooth: MockDevice) -> list[str]:
     """
-    Scan and connect the console to the mock device as a C300 that answers
-    with the recorded negotiation.
+    Scan and connect the console to the mock device as a C300.
+
+    The mock answers with the recorded negotiation.
 
     :param console: Console under test, from console_seeing_c300.
     :param mock_bluetooth: The active mock device.

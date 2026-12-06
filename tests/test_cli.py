@@ -861,7 +861,10 @@ async def test_python_console_pasted_block(
             id="stops_at_the_error",
         ),
         pytest.param(
-            "print('x')\nx = (", "", "SyntaxError", id="runs_nothing_unparsed"
+            "print('x')\nx = (",
+            "",
+            "SyntaxError",
+            id="runs_nothing_unparsed",
         ),
     ],
 )
