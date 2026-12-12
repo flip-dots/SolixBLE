@@ -11,8 +11,13 @@ from ..const import (
     DEFAULT_METADATA_INT,
     DEFAULT_METADATA_STRING,
 )
+from ..constructs import ParameterDict
 from ..device import SolixBLEDevice
 from ..states import ChargingStatusF3800, PortStatus
+from .f2600 import CMD_AC_CHARGING_POWER, PARAMETERS_CHARGE_POWER
+
+MIN_AC_CHARGING_POWER = 100
+MAX_AC_CHARGING_POWER = 1800
 
 #: Command sent after connecting to start the telemetry stream. Like the C1000(X)
 #: Gen 2, the F3800 streams nothing until it receives this subscribe command.
@@ -69,6 +74,14 @@ class F3800(SolixBLEDevice):
 
     #: The F3800 pushes its telemetry on ``c840`` in addition to the gen-1 codes.
     _TELEMETRY_COMMANDS: tuple[str, ...] = ("c840", "c402", "4300", "c405")
+
+    async def _process_telemetry(self, parameters: ParameterDict) -> None:
+        """Keep charging settings when live updates omit snapshot fields."""
+        if self._data is not None:
+            for key in ("cd", "e6"):
+                if key in self._data:
+                    parameters.setdefault(key, self._data[key])
+        await super()._process_telemetry(parameters)
 
     async def _post_connect(self) -> None:
         """Subscribe to telemetry once connected.
@@ -140,6 +153,13 @@ class F3800(SolixBLEDevice):
         :returns: Total AC power in or default int value.
         """
         return self._parse_int("a5", begin=1)
+
+    @property
+    def ac_charging_power(self) -> int:
+        """Last reported built-in AC inlet limit in watts, or the default if unknown."""
+        if self._data is None or "cd" not in self._data:
+            return DEFAULT_METADATA_INT
+        return self._parse_int("cd", begin=1)
 
     @property
     def ac_power_out(self) -> int:
@@ -375,6 +395,26 @@ class F3800(SolixBLEDevice):
         :returns: Timeout limit of the display.
         """
         return self._parse_int("cf", begin=1)
+
+    async def set_ac_charging_power(self, watts: int) -> None:
+        """Set the built-in AC charging limit in whole watts."""
+        maximum = MAX_AC_CHARGING_POWER
+        # e6 reports the device-specific maximum AC charging power in watts.
+        if self._data is not None and "e6" in self._data:
+            maximum = min(maximum, self._parse_int("e6", begin=1))
+        if not isinstance(watts, int) or not MIN_AC_CHARGING_POWER <= watts <= maximum:
+            raise ValueError(
+                f"AC charging power must be between {MIN_AC_CHARGING_POWER} "
+                f"and {maximum} W",
+            )
+        await self._send_command(
+            cmd=CMD_AC_CHARGING_POWER,
+            parameters=PARAMETERS_CHARGE_POWER,
+            watts=watts,
+        )
+        # Live packets omit cd. Request a snapshot rather than assuming success.
+        if self._data is not None:
+            await self._send_command(cmd=CMD_SUBSCRIBE, parameters=PARAMETERS_SUBSCRIBE)
 
     async def turn_ac_on(self) -> None:
         """Turn the AC output on.

@@ -19,6 +19,27 @@ from tests.const import NEGOTIATION_RESPONSES_SOLIX
 F3800_TEST_COMMANDS = [
     pytest.param(
         F3800,
+        "set_ac_charging_power",
+        [333],
+        [("4044", "a10121a203024d01")],
+        id="f3800_ac_charge_333w",
+    ),
+    pytest.param(
+        F3800,
+        "set_ac_charging_power",
+        [99],
+        ValueError,
+        id="f3800_ac_charge_below_min",
+    ),
+    pytest.param(
+        F3800,
+        "set_ac_charging_power",
+        [1801],
+        ValueError,
+        id="f3800_ac_charge_above_max",
+    ),
+    pytest.param(
+        F3800,
         "_post_connect",
         [],
         [("4040", "a10121")],
