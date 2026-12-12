@@ -18,6 +18,7 @@ from SolixBLE import (
     C1000,
     C1000G2,
     F2600,
+    F3800,
     ChargingStatus,
     LightStatus,
     MagGo3in1,
@@ -32,6 +33,7 @@ from SolixBLE import (
     SolixBLEDevice,
     TemperatureUnit,
 )
+from SolixBLE.const import DEFAULT_METADATA_INT
 from SolixBLE.constructs import Parameters
 from SolixBLE.devices.solarbank2 import MaxLoadSB2
 from SolixBLE.states import GridStatus, LightMode, SBPowerCutoff, SBUsageMode
@@ -1053,6 +1055,24 @@ async def test_values(
         assert (
             getattr(device, class_property) == expected_value
         ), f"Mismatch for property '{class_property}'!"
+
+
+@pytest.mark.asyncio
+async def test_f3800_charging_limit() -> None:
+    """Keep the configured limit across live packets, not across sessions."""
+    device = F3800(MOCK_BLE_DEVICE)
+    assert device.ac_charging_power == DEFAULT_METADATA_INT
+    snapshot = Parameters.parse(bytes.fromhex("cd03025802e60302b004"))
+    await device._process_telemetry(snapshot)
+    await device._process_telemetry(Parameters.parse(bytes.fromhex("a50302a002")))
+    assert device.ac_power_in == 672
+    assert device.ac_charging_power == 600
+    with pytest.raises(ValueError, match="1200"):
+        await device.set_ac_charging_power(1201)
+    await device._process_telemetry(Parameters.parse(bytes.fromhex("cd03024d01")))
+    assert device.ac_charging_power == 333
+    device._reset_session()
+    assert device.ac_charging_power == DEFAULT_METADATA_INT
 
 
 @pytest.mark.asyncio
