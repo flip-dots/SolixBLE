@@ -4,6 +4,7 @@
 
 """
 import pytest
+from construct import Container
 
 from SolixBLE.devices.f3800 import F3800
 from tests.const import NEGOTIATION_RESPONSES_SOLIX
@@ -72,6 +73,28 @@ F3800_TEST_COMMANDS = [
         [],
         [("404b", "a10121a2020100")],
         id="f3800_dc_off",
+    ),
+]
+
+
+F3800_TEST_COMMANDS_RESPONSES = [
+    pytest.param(
+        F3800,
+        "get_status_update",
+        [],
+        [("4040", "a10121")],
+        [("03010f", "c840", "00cd03024d01")],
+        {"cd": Container(key=b"\xcd", length=3, type=2, value=b"\x4d\x01")},
+        id="f3800_status_update",
+    ),
+    pytest.param(
+        F3800,
+        "get_status_update",
+        [],
+        [("4040", "a10121")],
+        [("03010f", "c840", None)],
+        TimeoutError,
+        id="f3800_status_update_error",
     ),
 ]
 

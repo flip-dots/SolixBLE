@@ -39,7 +39,11 @@ from tests.devices.f2600 import (
     F2600_TEST_COMMANDS_E2E,
     F2600_TEST_COMMANDS_RESPONSES,
 )
-from tests.devices.f3800 import F3800_TEST_COMMANDS, F3800_TEST_COMMANDS_E2E
+from tests.devices.f3800 import (
+    F3800_TEST_COMMANDS,
+    F3800_TEST_COMMANDS_E2E,
+    F3800_TEST_COMMANDS_RESPONSES,
+)
 from tests.devices.prime_160w_charger import (
     PRIME_CHARGER_160W_TEST_COMMANDS,
     PRIME_CHARGER_160W_TEST_COMMANDS_E2E,
@@ -115,6 +119,7 @@ async def test_send_command(
         *C1000_TEST_COMMANDS_RESPONSES,
         *F2000_TEST_COMMANDS_RESPONSES,
         *F2600_TEST_COMMANDS_RESPONSES,
+        *F3800_TEST_COMMANDS_RESPONSES,
     ],
 )
 async def test_send_command_response(  # noqa: PLR0913, PLR0917

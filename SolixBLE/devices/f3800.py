@@ -10,8 +10,9 @@ from ..const import (
     DEFAULT_METADATA_FLOAT,
     DEFAULT_METADATA_INT,
     DEFAULT_METADATA_STRING,
+    TELEMETRY_PATTERN_A,
 )
-from ..constructs import ParameterDict
+from ..constructs import ParameterDict, Parameters
 from ..device import SolixBLEDevice
 from ..states import ChargingStatusF3800, PortStatus
 from .f2600 import CMD_AC_CHARGING_POWER, PARAMETERS_CHARGE_POWER
@@ -397,7 +398,10 @@ class F3800(SolixBLEDevice):
         return self._parse_int("cf", begin=1)
 
     async def set_ac_charging_power(self, watts: int) -> None:
-        """Set the built-in AC charging limit in whole watts."""
+        """Set the built-in AC charging limit in whole watts.
+
+        Call :meth:`get_status_update` to refresh the reported limit after a write.
+        """
         maximum = MAX_AC_CHARGING_POWER
         # e6 reports the device-specific maximum AC charging power in watts.
         if self._data is not None and "e6" in self._data:
@@ -412,9 +416,21 @@ class F3800(SolixBLEDevice):
             parameters=PARAMETERS_CHARGE_POWER,
             watts=watts,
         )
-        # Live packets omit cd. Request a snapshot rather than assuming success.
-        if self._data is not None:
-            await self._send_command(cmd=CMD_SUBSCRIBE, parameters=PARAMETERS_SUBSCRIBE)
+
+    async def get_status_update(self) -> ParameterDict:
+        """Request and apply a full snapshot, including the AC charging limit.
+
+        :raises TimeoutError: If the station does not return a snapshot.
+        """
+        await self._send_command(cmd=CMD_SUBSCRIBE, parameters=PARAMETERS_SUBSCRIBE)
+        payload = await self._listen_for_packet(
+            bytes.fromhex(TELEMETRY_PATTERN_A), bytes.fromhex("c840"),
+        )
+        if not payload:
+            raise TimeoutError("Timed out waiting for payload!")
+        parameters = Parameters.parse(payload)
+        await self._process_telemetry(parameters)
+        return parameters
 
     async def turn_ac_on(self) -> None:
         """Turn the AC output on.
