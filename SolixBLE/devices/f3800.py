@@ -14,6 +14,25 @@ from ..const import (
 from ..device import SolixBLEDevice
 from ..states import ChargingStatusF3800, PortStatus
 
+# The F3800 uses the same command and payload format as the F2600
+CMD_AC_CHARGING_POWER = "4044"
+MIN_AC_CHARGING_POWER = 100
+MAX_AC_CHARGING_POWER = 1800
+
+PARAMETERS_AC_CHARGING_POWER = {
+    "a1": {
+        "value": "21",
+    },
+    "a2": {
+        "type": 2,
+        "value": lambda watts: watts.to_bytes(
+            length=2,
+            byteorder="little",
+            signed=False,
+        ),
+    },
+}
+
 #: Command sent after connecting to start the telemetry stream. Like the C1000(X)
 #: Gen 2, the F3800 streams nothing until it receives this subscribe command.
 CMD_SUBSCRIBE = "4040"
@@ -375,6 +394,23 @@ class F3800(SolixBLEDevice):
         :returns: Timeout limit of the display.
         """
         return self._parse_int("cf", begin=1)
+
+    async def set_ac_charging_power(self, watts: int) -> None:
+        """Set the built-in AC charging limit in whole watts.
+        """
+        if (
+            not isinstance(watts, int)
+            or not MIN_AC_CHARGING_POWER <= watts <= MAX_AC_CHARGING_POWER
+        ):
+            raise ValueError(
+                f"AC charging power must be between {MIN_AC_CHARGING_POWER} "
+                f"and {MAX_AC_CHARGING_POWER} W",
+            )
+        await self._send_command(
+            cmd=CMD_AC_CHARGING_POWER,
+            parameters=PARAMETERS_AC_CHARGING_POWER,
+            watts=watts,
+        )
 
     async def turn_ac_on(self) -> None:
         """Turn the AC output on.
