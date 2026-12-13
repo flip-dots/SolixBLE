@@ -1,6 +1,6 @@
 """BLE transports Anker devices use.
 
-The negotiating transport (GATT service ``ff09``) carries ``ff09`` frames and
+The negotiating transport (advertised service ``ff09``) carries ``ff09`` frames and
 negotiates a session before commands; the legacy transport (service ``1780``,
 e.g the 767 / F2000 on older firmware) carries its own frames without one. The
 2215 transport (service ``2215``, e.g the A1340 Prime power bank) carries the
@@ -25,7 +25,7 @@ from .const import (
 
 
 class NegotiatingTransport:
-    """Service ``ff09``: a session is negotiated before commands."""
+    """Advertised service ``ff09``: a session is negotiated before commands."""
 
     service: ClassVar[str] = UUID_IDENTIFIER
     command: ClassVar[str] = UUID_COMMAND

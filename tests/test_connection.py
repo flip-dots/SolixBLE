@@ -7,6 +7,7 @@
 import asyncio
 
 import pytest
+from bleak import BleakError
 
 from SolixBLE import C300, PrimeCharger160w, SolixBLEDevice
 from tests.const import (
@@ -259,3 +260,48 @@ async def test_disconnect(
         # We call disconnect again and expect no changes (still disconnected)
         await device.disconnect()
         await assert_still_disconnected()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hang", [True, False], ids=["hangs", "raises"])
+async def test_disconnect_client_failure(
+    fake_time,  # noqa: ANN001, ARG001
+    fast_sleep,  # noqa: ANN001, ARG001
+    fast_timeouts,  # noqa: ANN001, ARG001
+    caplog: pytest.LogCaptureFixture,
+    hang: bool,  # noqa: FBT001
+) -> None:
+    """
+    Test disconnecting when the old client never answers or fails.
+
+    We expect disconnect to give up on the client within its timeout and
+    log one warning, rather than wait on it or log an error traceback.
+
+    :param hang: Whether the client's disconnect never returns, else raises.
+    """
+
+    async with MockDevice() as mock_bluetooth:
+
+        device = C300(MOCK_BLE_DEVICE)
+
+        for expected, responses in NEGOTIATION_RESPONSES_SOLIX.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(expected) if expected is not None else None,
+                [bytes.fromhex(response) for response in responses],
+            )
+        assert await device.connect(), "Expected connect to return True"
+        mock_bluetooth.check_assertions()
+
+        async def never_answers() -> None:
+            await asyncio.Event().wait()
+
+        client = mock_bluetooth._current_mock_bleak_client
+        client.disconnect.side_effect = (
+            never_answers if hang else BleakError("not connected")
+        )
+
+        await asyncio.wait_for(device.disconnect(), timeout=1)
+        assert device._client is None
+        warnings = [r for r in caplog.records if "did not disconnect" in r.message]
+        assert [r.levelname for r in warnings] == ["WARNING"]
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
