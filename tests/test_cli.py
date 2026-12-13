@@ -5,12 +5,17 @@
 
 import asyncio
 import logging
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from bleak.backends.device import BLEDevice
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.data_structures import Size
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output.vt100 import Vt100_Output
 from rich.console import Console as RichConsole
 from rich.table import Table
 from rich.text import Text
@@ -32,6 +37,7 @@ from SolixBLE.cli import (
     configure_logging,
     frame_line,
     frame_text,
+    interactive,
     new_frame,
     plain_lines,
     show,
@@ -49,6 +55,7 @@ from tests.const import (
 from tests.helpers import (
     MockDevice,
     RecordingLink,
+    TerminalBuffer,
     connect_console,
     console_seeing_c300,
     frame_header,
@@ -722,6 +729,27 @@ def test_show_prints_output_as_given() -> None:
     show(terminal, "[bold]{'a1': [1]}[/bold]")
 
     assert terminal.export_text() == "[bold]{'a1': [1]}[/bold]\n"
+
+
+@pytest.mark.asyncio
+async def test_prompt_keeps_terminal_colours(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """At the prompt, colour reaches the terminal as escape codes, not as text."""
+    terminal = TerminalBuffer()
+    monkeypatch.setattr(sys, "stdout", terminal)
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    console = Console(scanner=scanner_reporting([]), reply_wait=0)
+    output = Vt100_Output(terminal, lambda: Size(rows=24, columns=80))
+
+    with create_pipe_input() as keys, create_app_session(input=keys, output=output):
+        keys.send_text("quit\n")
+        await interactive(console, tmp_path / "history", "warning", "warning")
+
+    assert "\x1b[1;36msolixble: help lists the commands." in terminal.getvalue()
 
 
 @pytest.mark.asyncio

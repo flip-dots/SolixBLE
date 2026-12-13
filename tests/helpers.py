@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import io
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -608,3 +609,16 @@ def negotiation_steps_through(
         if Packet.parse(bytes.fromhex(sent)).message == stop_after:
             break
     return steps
+
+
+class TerminalBuffer(io.StringIO):
+    """
+    Text written to a terminal, kept for a test to read.
+
+    It reports itself as a terminal, so output meant for one (colour
+    codes) is written to it.
+    """
+
+    def isatty(self) -> bool:
+        """Report a terminal."""
+        return True

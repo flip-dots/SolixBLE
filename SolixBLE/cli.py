@@ -1544,7 +1544,8 @@ async def interactive(
     )
     # Decided before patch_stdout replaces stdout with a proxy that isn't a tty
     terminal = RichConsole(force_terminal=sys.stdout.isatty())
-    with patch_stdout():
+    # raw: pass rich's colour codes through instead of escaping them as text
+    with patch_stdout(raw=True):
         logging.basicConfig(
             level=logging.WARNING,
             format="%(message)s",
