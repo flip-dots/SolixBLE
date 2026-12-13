@@ -8,9 +8,11 @@ import pytest
 from SolixBLE.advertisement import (
     ANKER_COMPANY_ID,
     capability_from_advertisement,
+    is_anker,
     parse_advertisement,
     record_from_advertisement,
 )
+from SolixBLE.const import LEGACY_SERVICE, SERVICE_2215, UUID_IDENTIFIER
 from tests.helpers import make_advertisement
 
 
@@ -150,3 +152,43 @@ def test_record_from_advertisement(
     advertisement = make_advertisement(manufacturer_data=manufacturer_data)
     record = record_from_advertisement(advertisement)
     assert (record.sku if record is not None else None) == sku
+
+
+@pytest.mark.parametrize(
+    ("manufacturer_data", "service_uuids", "expected"),
+    [
+        pytest.param(
+            {ANKER_COMPANY_ID: bytes.fromhex("01aa12deadb34500b402514a4204")},
+            None,
+            True,
+            id="record_only",
+        ),
+        # SolixBLE #55: the legacy 767's bare MAC under 0xffff still counts
+        pytest.param(
+            {ANKER_COMPANY_ID: bytes.fromhex("1fa63fcceee8")},
+            None,
+            True,
+            id="unparsed_record",
+        ),
+        pytest.param(None, [UUID_IDENTIFIER], True, id="ff09_service"),
+        pytest.param(None, [LEGACY_SERVICE], True, id="legacy_service"),
+        pytest.param(None, [SERVICE_2215], True, id="2215_service"),
+        pytest.param(
+            {0x004C: bytes.fromhex("0215")},
+            ["0000180f-0000-1000-8000-00805f9b34fb"],
+            False,
+            id="other_device",
+        ),
+    ],
+)
+def test_is_anker(
+    manufacturer_data: dict[int, bytes] | None,
+    service_uuids: list[str] | None,
+    expected: bool,  # noqa: FBT001
+) -> None:
+    """The Anker record or any Anker service marks an Anker device."""
+    advertisement = make_advertisement(
+        manufacturer_data=manufacturer_data,
+        service_uuids=service_uuids,
+    )
+    assert is_anker(advertisement) is expected

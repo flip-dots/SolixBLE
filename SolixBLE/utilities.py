@@ -29,8 +29,8 @@ from cryptography.hazmat.primitives.asymmetric.ec import (
 )
 from cryptography.hazmat.primitives.padding import PKCS7
 
-from .advertisement import ANKER_COMPANY_ID
-from .const import DEFAULT_REGION, UUID_IDENTIFIERS
+from .advertisement import is_anker
+from .const import DEFAULT_REGION
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,14 +57,7 @@ async def discover_devices(
         _LOGGER.debug(
             f"Found generic BT device '{device}' with advertising data: '{advertising_data}'"
         )
-        # A passive scan can miss the services; the record is always there
-        if (
-            (
-                ANKER_COMPANY_ID in advertising_data.manufacturer_data
-                or any(uuid in advertising_data.service_uuids for uuid in UUID_IDENTIFIERS)
-            )
-            and device not in devices
-        ):
+        if is_anker(advertising_data) and device not in devices:
             _LOGGER.debug(
                 f"Found Anker device '{device}' with advertising data: '{advertising_data}'"
             )
