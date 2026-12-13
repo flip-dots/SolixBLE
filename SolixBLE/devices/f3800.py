@@ -198,6 +198,14 @@ class F3800(SolixBLEDevice):
         return PortStatus(self._parse_int("c7", begin=1))
 
     @property
+    def dc_power_out(self) -> int:
+        """DC Power Out.
+
+        :returns: DC power out or default int value.
+        """
+        return self._parse_int("ac", begin=1)
+
+    @property
     def battery_percentage(self) -> int:
         """Battery Percentage.
 
