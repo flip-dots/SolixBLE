@@ -4,6 +4,9 @@ Helpers
 .. autofunction:: SolixBLE.discover_devices
     :no-index:
 
+.. autofunction:: SolixBLE.is_anker
+    :no-index:
+
 .. autofunction:: SolixBLE.capability_from_advertisement
     :no-index:
 

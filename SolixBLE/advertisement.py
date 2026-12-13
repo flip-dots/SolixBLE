@@ -25,6 +25,8 @@ from construct import (  # type: ignore[import-untyped]  # construct ships no ty
     this,
 )
 
+from .const import UUID_IDENTIFIERS
+
 if TYPE_CHECKING:
     from bleak.backends.scanner import AdvertisementData
 
@@ -68,3 +70,13 @@ def capability_from_advertisement(advertisement: AdvertisementData) -> int | Non
     """Read the capability byte from a scan result, or None if absent."""
     record = record_from_advertisement(advertisement)
     return record.capability if record is not None else None
+
+
+def is_anker(advertisement: AdvertisementData) -> bool:
+    """Whether a scan result carries the Anker record or an Anker service.
+
+    A passive scan can miss the services; the record is always there.
+    """
+    return ANKER_COMPANY_ID in advertisement.manufacturer_data or any(
+        uuid in UUID_IDENTIFIERS for uuid in advertisement.service_uuids
+    )
