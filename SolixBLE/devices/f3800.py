@@ -13,10 +13,25 @@ from ..const import (
 )
 from ..device import SolixBLEDevice
 from ..states import ChargingStatusF3800, PortStatus
-from .f2600 import CMD_AC_CHARGING_POWER, PARAMETERS_CHARGE_POWER
 
+# The F3800 uses the same command and payload format as the F2600
+CMD_AC_CHARGING_POWER = "4044"
 MIN_AC_CHARGING_POWER = 100
 MAX_AC_CHARGING_POWER = 1800
+
+PARAMETERS_AC_CHARGING_POWER = {
+    "a1": {
+        "value": "21",
+    },
+    "a2": {
+        "type": 2,
+        "value": lambda watts: watts.to_bytes(
+            length=2,
+            byteorder="little",
+            signed=False,
+        ),
+    },
+}
 
 #: Command sent after connecting to start the telemetry stream. Like the C1000(X)
 #: Gen 2, the F3800 streams nothing until it receives this subscribe command.
@@ -393,7 +408,7 @@ class F3800(SolixBLEDevice):
             )
         await self._send_command(
             cmd=CMD_AC_CHARGING_POWER,
-            parameters=PARAMETERS_CHARGE_POWER,
+            parameters=PARAMETERS_AC_CHARGING_POWER,
             watts=watts,
         )
 
