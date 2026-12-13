@@ -10,3 +10,4 @@ tzdata
 tzlocal
 ruff
 mypy
+rich
