@@ -1,0 +1,10 @@
+/* Widen the page body up to 90% of the screen (300px sidebar included), never below the theme's 800px. */
+.wy-nav-content {
+    max-width: max(800px, calc(90vw - 300px));
+}
+
+/* Draw each diagram at its own size, shrinking it only when it is wider than the page body. */
+.rst-content pre.mermaid > svg {
+    width: auto !important;
+    height: auto !important;
+}

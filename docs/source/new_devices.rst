@@ -53,7 +53,7 @@ These are example snippets of the telemetry debug log of a C300X. "c5" contains 
 and "a6" is the AC power out, going from 87w to 93w, and "ae" is the total power out, going from
 91w to 97w.
 
-.. code-block:: json
+.. code-block:: text
    :linenos:
    :caption: Example telemetry log
 
@@ -94,7 +94,7 @@ and "a6" is the AC power out, going from 87w to 93w, and "ae" is the total power
     }
 
 
-.. code-block:: json
+.. code-block:: text
    :linenos:
    :caption: Example telemetry difference log
 

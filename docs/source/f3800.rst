@@ -1,6 +1,8 @@
 F3800
 =====
 
+.. seealso:: :doc:`technical_f_series`
+
 .. autoclass:: SolixBLE.F3800
    :members: 
    :inherited-members: connect, disconnect, add_callback, remove_callback, connected, available, address, name, supports_telemetry, last_update

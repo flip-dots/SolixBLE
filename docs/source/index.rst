@@ -189,6 +189,7 @@ Contents
    examples
    usage
    protocols
+   technical
    api
    limitations
    new_devices
