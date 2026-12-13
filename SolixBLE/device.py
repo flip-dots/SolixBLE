@@ -20,6 +20,7 @@ from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from bleak_retry_connector import establish_connection
 from construct import (  # type: ignore[import-untyped]  # construct ships no type stubs
+    Construct,
     Container,
 )
 from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePrivateKey
@@ -48,6 +49,7 @@ from SolixBLE.protocols import (
 )
 from SolixBLE.utilities import (
     _offset_seconds_west,
+    _parse_guarded,
     _to_bytes,
     generate_ecdh_key,
     get_posix_tz,
@@ -59,6 +61,7 @@ from .const import (
     DEFAULT_METADATA_STRING,
     DISCONNECT_TIMEOUT,
     FALLBACK_TZ,
+    KEEP_ALIVE_RETRY_DELAY,
     NEGOTIATION_RESPONSE_TIMEOUT,
     NEGOTIATION_TIMEOUT,
     PAIRING_CONFIRMATION_GRACE,
@@ -72,7 +75,7 @@ _LOGGER = logging.getLogger(__name__)
 #: The UUID sent to the device during negotiation
 UUID_STRING = "b2dc0b17-b75d-4abf-ba6e-ec7c997c23e7"
 
-#: Message type handled as telemetry on every model (``0300`` / ``4300``)
+#: Message type handled as telemetry by default (``0300`` / ``4300``)
 TELEMETRY_MSGTYPE = 0x300
 
 #: Negotiation replies handled as negotiation on the session and app channels
@@ -116,6 +119,16 @@ class SolixBLEDevice:
     #: strings (e.g. ``"c421"``) are accepted too; their flags are ignored.
     _TELEMETRY_COMMANDS: tuple[int | str, ...] = (0x402, 0x300, 0x405)
 
+    #: Message types handled as telemetry whatever :attr:`_TELEMETRY_COMMANDS`
+    #: lists. A model where one of them means something else sets this empty.
+    _ALWAYS_TELEMETRY_MSGTYPES: frozenset[int] = frozenset({TELEMETRY_MSGTYPE})
+
+    #: Message types that carry a settings/status snapshot for this device,
+    #: separate from its regular telemetry stream (e.g the Prime devices'
+    #: ``0xa00`` snapshot, ``4a00``/``ca00`` on the wire, requested on demand
+    #: rather than pushed continuously). Empty on models with no such snapshot.
+    _SNAPSHOT_COMMANDS: tuple[int, ...] = ()
+
     #: The BLE transport this device uses. Subclasses on the legacy transport
     #: (GATT service ``1780``) set :class:`~SolixBLE.transport.LegacyTransport`,
     #: those on service ``2215`` :class:`~SolixBLE.transport.Transport2215`.
@@ -124,6 +137,11 @@ class SolixBLEDevice:
     #: The outer protocol this model negotiates with when nothing better is
     #: known (no advertisement, no earlier connection on this instance).
     _OUTER_HINT: type[Outer] = PlainOuter
+
+    #: The ATT write type for every packet sent: None leaves the choice to
+    #: bleak, which picks a write request on a characteristic offering both;
+    #: False writes without response, as the Anker app does.
+    _COMMAND_WRITE_RESPONSE: bool | None = None
 
     #: The client identifier sent to the device during negotiation.
     _UUID_STRING: str = UUID_STRING
@@ -165,11 +183,13 @@ class SolixBLEDevice:
         self._client: BleakClient | None = None
         self._fragment_buffers: dict[tuple[int, int], list[FragmentedPayload]] = {}
         self._data: ParameterDict | None = None
+        self._snapshot: ParameterDict | None = None
         self._last_data_timestamp: datetime | None = None
         self._last_packet_timestamp: datetime | None = None
         self._state_changed_callbacks: list[Callable[[], None]] = []
         self._pairing_callbacks: list[Callable[[], None]] = []
         self._packet_futures: dict[tuple[int, int], list[asyncio.Future]] = {}
+        self._parameter_futures: set[asyncio.Future] = set()
         self._auto_reconnect_task: asyncio.Task | None = None
         self._keep_alive_task: asyncio.Task | None = None
         self._disconnect_event: asyncio.Event = asyncio.Event()
@@ -544,7 +564,7 @@ class SolixBLEDevice:
 
         The default implementation does nothing; subclasses can override it to,
         for example, send a subscribe command to keep a telemetry stream (see
-        :class:`~SolixBLE.devices.prime_charger_250w.PrimeCharger250w`).
+        :class:`~SolixBLE.prime_device.PrimeDevice`).
 
         :returns: Seconds to wait before calling again or None for not implemented.
         """
@@ -696,6 +716,34 @@ class SolixBLEDevice:
             else DEFAULT_METADATA_STRING
         )
 
+    def _tag(self, key: str, struct: Construct) -> Container | None:
+        """Parse a telemetry tag with the given construct.
+
+        .. note::
+           :collapsible: closed
+
+           The construct-based counterpart to :meth:`_parse_int`/
+           :meth:`_parse_string`, for devices converted to parse telemetry
+           with named :mod:`construct` ``Struct``/``BitStruct``/``FlagsEnum``
+           fields instead of hand-sliced bytes (Harvey's upstream #64 review
+           requirement). Guards the record's length before parsing rather
+           than wrapping :meth:`~construct.Construct.parse` in
+           ``try``/``except StreamError``, so a short or stale record is a
+           predictable ``None`` instead of a raised exception; see
+           :func:`~SolixBLE.utilities._construct_min_length` for how the
+           guard handles a trailing dynamically-sized field (a
+           length-prefixed string or a field-counted array) without a
+           hand-maintained length constant.
+
+        :param key: The telemetry tag (e.g ``"a5"``) to read.
+        :param struct: The construct to parse the tag's value with.
+        :returns: The parsed value, or None if the tag is absent or its
+            record is too short for ``struct``.
+        """
+        if self._data is None or key not in self._data:
+            return None
+        return _parse_guarded(self._data[key].value or b"", struct)
+
     def _decrypt_payload(self, payload: bytes) -> bytes:
         """Decrypt payload with the negotiated session, if one has started."""
 
@@ -844,6 +892,17 @@ class SolixBLEDevice:
                 payload = self._decrypt_payload(payload)
                 _LOGGER.debug(f"Plain-text payload: {payload.hex()}")
 
+            # A bare status on a telemetry or snapshot message (e.g the 01 for
+            # a frame the device couldn't decrypt) carries no data for a
+            # waiter or the stored state
+            data_msgtypes = self._telemetry_msgtypes() | self._snapshot_msgtypes()
+            if (
+                packet.msgtype in data_msgtypes | self._ALWAYS_TELEMETRY_MSGTYPES
+                and not Parameters.parse(payload)
+            ):
+                _LOGGER.debug(f"Ignoring status-only {packet.msgtype:03x}: {payload.hex()}")
+                return None
+
             # If the packet has a future registered then we just trigger that
             # future instead of processing it here, matched on the channel and
             # message type whatever the composer and flags
@@ -853,6 +912,12 @@ class SolixBLEDevice:
                     "Packet has future(s) registered. Triggering future(s) and ignoring packet..."
                 )
                 for future in self._packet_futures[key]:
+                    if future.done():
+                        continue
+                    # A waiter that needs parameters keeps waiting past a bare status
+                    if future in self._parameter_futures and not Parameters.parse(payload):
+                        _LOGGER.debug(f"Status-only {packet.msgtype:03x} left for the next reply")
+                        continue
                     future.set_result(payload)
                 return None
 
@@ -869,6 +934,10 @@ class SolixBLEDevice:
         """Return the message types of this model's telemetry commands."""
         return {_as_command(command).msgtype for command in self._TELEMETRY_COMMANDS}
 
+    def _snapshot_msgtypes(self) -> set[int]:
+        """Return the message types of this model's snapshot commands."""
+        return set(self._SNAPSHOT_COMMANDS)
+
     async def _process_session(
         self, msgtype: int, payload: bytes, *, encrypted: bool,
     ) -> None:
@@ -882,7 +951,10 @@ class SolixBLEDevice:
 
         # Telemetry messages, matched on the message type whatever the
         # fragment and encryption flags (a clear 8405 is a c405)
-        if msgtype == TELEMETRY_MSGTYPE or msgtype in self._telemetry_msgtypes():
+        if (
+            msgtype in self._ALWAYS_TELEMETRY_MSGTYPES
+            or msgtype in self._telemetry_msgtypes()
+        ):
             _LOGGER.debug(
                 "Received encrypted telemetry message!"
                 if encrypted
@@ -896,16 +968,75 @@ class SolixBLEDevice:
 
             return await self._process_telemetry(parameters)
 
+        # A settings/status snapshot, requested on demand
+        if msgtype in self._snapshot_msgtypes():
+            _LOGGER.debug(
+                "Received encrypted snapshot message!"
+                if encrypted
+                else "Received non-encrypted snapshot message!",
+            )
+            parameters = Parameters.parse(payload)
+
+            if encrypted and self._session is not None:
+                self._session.on_session_push()
+
+            return await self._process_snapshot(parameters)
+
         # Unknown messages
         _LOGGER.debug(f"Received unknown message of type: {msgtype:03x}")
         return None
+
+    async def _process_snapshot(self, parameters: ParameterDict) -> None:
+        """Process a settings/status snapshot from the device."""
+
+        state_changed = self._snapshot is None or parameters != self._snapshot
+
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug(f"Snapshot parameters: {parameters.to_str(verbose=True)}")
+
+            if state_changed and self._snapshot is not None:
+                _LOGGER.debug(f"Snapshot changes: {parameters.diff(self._snapshot)}")
+
+        self._snapshot = parameters
+
+        if state_changed:
+            self._run_state_changed_callbacks()
+
+    def _record(self, key: str) -> bytes:
+        """Return a snapshot tag's value bytes, or empty bytes if absent.
+
+        :param key: The snapshot tag (e.g ``"aa"``) to read.
+        """
+        if self._snapshot is None or key not in self._snapshot:
+            return b""
+        return self._snapshot[key].value or b""
+
+    def _snapshot_struct(self, key: str, struct: Construct) -> Container | None:
+        """Parse a snapshot tag with the given construct.
+
+        .. note::
+           :collapsible: closed
+
+           The snapshot-stream counterpart to :meth:`_tag`: :meth:`_record`
+           reads from ``self._snapshot`` (the settings/status push handled
+           by :meth:`_process_snapshot`) rather than ``self._data`` (the
+           regular telemetry push handled by :meth:`_process_telemetry`).
+           Both streams guard and parse the same way, via
+           :func:`~SolixBLE.utilities._parse_guarded`.
+
+        :param key: The snapshot tag (e.g ``"aa"``) to read.
+        :param struct: The construct to parse the tag's value with.
+        :returns: The parsed value, or None if the tag is absent or its
+            record is too short for ``struct``.
+        """
+        return _parse_guarded(self._record(key), struct)
 
     async def _send_packet(
         self,
         channel: int,
         command: Container,
         parameters: dict[str, Any],
-        **kwargs: dict,
+        **kwargs: object,
     ) -> None:
         """
         Build and send packet to device.
@@ -940,7 +1071,12 @@ class SolixBLEDevice:
         })
         _LOGGER.debug(f"Built packet: {packet.hex()}")
         _LOGGER.debug("Sending packet...")
-        await self._client.write_gatt_char(self.UUID_COMMAND, packet)
+        if self._COMMAND_WRITE_RESPONSE is None:
+            await self._client.write_gatt_char(self.UUID_COMMAND, packet)
+        else:
+            await self._client.write_gatt_char(
+                self.UUID_COMMAND, packet, response=self._COMMAND_WRITE_RESPONSE,
+            )
         _LOGGER.debug("Packet sent!")
 
     async def _process_negotiation(self, packet: Container, payload: bytes) -> None:
@@ -985,7 +1121,7 @@ class SolixBLEDevice:
         parameters: dict[str, Any] | None = None,
         *,
         cmd: str | bytes | None = None,
-        **kwargs: dict,
+        **kwargs: object,
     ) -> None:
         """Send a command to the device.
 
@@ -1071,7 +1207,12 @@ class SolixBLEDevice:
         return _as_channel(channel), _as_command(message).msgtype
 
     async def _listen_for_packet(
-        self, channel: int | bytes, message: int | bytes, timeout: int = 10
+        self,
+        channel: int | bytes,
+        message: int | bytes,
+        timeout: int = 10,
+        *,
+        parameters: bool = True,
     ) -> bytes | None:
         """Wait for a response and return its payload bytes.
 
@@ -1088,16 +1229,22 @@ class SolixBLEDevice:
         :param message: The message type (e.g ``0x840``), or the older form:
             the 2 byte command (e.g c840).
         :param timeout: Maximum time to wait for matching response.
+        :param parameters: Whether the response must carry parameters, so that
+            a bare status (e.g ``01``) is skipped and the wait goes on.
         :returns: Payload bytes if response found else None.
         """
         future = asyncio.Future()
+        if parameters:
+            self._parameter_futures.add(future)
         try:
             self._register_future(future, channel, message)
-            return await asyncio.wait_for(future, timeout)
-        except asyncio.CancelledError:
+            async with asyncio.timeout(timeout):
+                return await future
+        except (TimeoutError, asyncio.CancelledError):
             return None
         finally:
             self._deregister_future(future, channel, message)
+            self._parameter_futures.discard(future)
 
     def _run_state_changed_callbacks(self) -> None:
         """Execute all registered callbacks for a state change."""
@@ -1236,6 +1383,7 @@ class SolixBLEDevice:
 
                 except Exception:
                     _LOGGER.exception("Exception raised executing keep-alive function!")
+                    await asyncio.sleep(KEEP_ALIVE_RETRY_DELAY)
 
         except asyncio.CancelledError:
             _LOGGER.debug("Keep-alive task has been canceled/stopped")
@@ -1294,12 +1442,14 @@ class SolixBLEDevice:
 
         if reset_data:
             self._data = None
+            self._snapshot = None
             self._last_data_timestamp = None
 
         self._fragment_buffers = {}
         self._negotiation_error = None
         self._last_packet_timestamp = None
         self._packet_futures = {}
+        self._parameter_futures = set()
 
     def __str__(self) -> str:
         """Return string representation of device state.
