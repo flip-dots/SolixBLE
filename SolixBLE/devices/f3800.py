@@ -195,7 +195,7 @@ class F3800(SolixBLEDevice):
 
         :returns: Status of the DC port.
         """
-        return PortStatus(self._parse_int("ac", begin=1))
+        return PortStatus(self._parse_int("c7", begin=1))
 
     @property
     def battery_percentage(self) -> int:
