@@ -18,6 +18,7 @@ from SolixBLE import (
     C1000,
     C1000G2,
     F2600,
+    F3800,
     ChargingStatus,
     LightStatus,
     MagGo3in1,
@@ -1032,6 +1033,20 @@ from tests.helpers import MockDevice, install_session_keys
                 "power_out": 99.2,
             },
             id="prime_charge_base_150w",
+        ),
+        # Reduced F3800 Plus telemetry from observed values. "ac" reports DC
+        # watts, while "c7" reports DC port status.
+        pytest.param(
+            F3800,
+            "ac03022c00b203022c00c7020101",
+            {"dc_output": PortStatus.OUTPUT, "power_out": 44},
+            id="f3800_dc_on_with_load",
+        ),
+        pytest.param(
+            F3800,
+            "ac03020000b203020000c7020100",
+            {"dc_output": PortStatus.NOT_CONNECTED, "power_out": 0},
+            id="f3800_dc_off_no_load",
         ),
     ],
 )
