@@ -1043,6 +1043,7 @@ from tests.helpers import MockDevice, install_session_keys
             {
                 "ac_power_in": 204,
                 "ac_power_out": 0,
+                "dc_power_out": 0,
                 "ac_output": PortStatus.NOT_CONNECTED,
                 "dc_output": PortStatus.NOT_CONNECTED,
                 "usb_port_c1": PortStatus.NOT_CONNECTED,
@@ -1080,6 +1081,7 @@ from tests.helpers import MockDevice, install_session_keys
             {
                 "ac_power_in": 205,
                 "ac_power_out": 0,
+                "dc_power_out": 0,
                 "ac_output": PortStatus.NOT_CONNECTED,
                 "dc_output": PortStatus.OUTPUT,
                 "usb_port_c1": PortStatus.NOT_CONNECTED,
@@ -1116,6 +1118,7 @@ from tests.helpers import MockDevice, install_session_keys
             {
                 "ac_power_in": 365,
                 "ac_power_out": 170,
+                "dc_power_out": 43,
                 "ac_output": PortStatus.OUTPUT,
                 "dc_output": PortStatus.OUTPUT,
                 "usb_port_c1": PortStatus.NOT_CONNECTED,
@@ -1153,6 +1156,7 @@ from tests.helpers import MockDevice, install_session_keys
             {
                 "ac_power_in": 373,
                 "ac_power_out": 167,
+                "dc_power_out": 43,
                 "ac_output": PortStatus.OUTPUT,
                 "dc_output": PortStatus.OUTPUT,
                 "usb_port_c1": PortStatus.NOT_CONNECTED,
@@ -1189,6 +1193,7 @@ from tests.helpers import MockDevice, install_session_keys
             {
                 "ac_power_in": 0,
                 "ac_power_out": 168,
+                "dc_power_out": 43,
                 "ac_output": PortStatus.OUTPUT,
                 "dc_output": PortStatus.OUTPUT,
                 "usb_port_c1": PortStatus.NOT_CONNECTED,
