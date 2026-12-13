@@ -16,7 +16,7 @@ from ..const import (
     TELEMETRY_PATTERN_A,
 )
 from ..device import SolixBLEDevice
-from ..states import DisplayTimeout, LightStatus, PortStatus
+from ..states import ChargeSource, DisplayTimeout, LightStatus, PortStatus
 
 CMD_AC_OUTPUT = "404a"
 CMD_DC_OUTPUT = "404b"
@@ -27,6 +27,10 @@ CMD_DISPLAY_ON_OFF = "4052"
 CMD_GET_STATUS = "4040"
 
 CMD_RESPONSE_GET_STATUS = "c840"
+
+#: Seconds between telemetry polls. The C1000 (unlike the Gen 2) streams nothing
+#: on its own, so the keep-alive polls a status update to keep the data fresh.
+STATUS_POLL_INTERVAL = 10
 
 PARAMETERS_ON = {
     "a1": {
@@ -239,17 +243,37 @@ class C1000(SolixBLEDevice):
         PortStatus.NOT_CONNECTED signifies off.
         PortStatus.OUTPUT signifies on.
 
+        Read from ``cc``, which tracks the DC port on/off state on this unit.
+        The previously used ``b2`` stays 0 even with the DC output on and
+        drawing current (verified on gen 1 / firmware 1.7.1).
+
         :returns: Status of the DC output port.
         """
-        return PortStatus(self._parse_int("b2", begin=1, end=2))
+        return PortStatus(self._parse_int("cc", begin=1, end=2))
 
     @property
     def dc_power_out(self) -> int:
         """DC Power Out.
 
+        Read from ``ad``. The previously used ``b2`` reads 0 under a real DC
+        load; with an AC and a DC load on at once, ``a6`` (AC out) plus ``ad``
+        (DC out) equals ``b0`` (total out) to the watt (verified on gen 1 /
+        firmware 1.7.1).
+
         :returns: DC power out or default int value.
         """
-        return self._parse_int("b2", begin=2)
+        return self._parse_int("ad", begin=1)
+
+    @property
+    def charge_source(self) -> ChargeSource:
+        """Which input is charging the battery.
+
+        Read from ``bc``: 0 none, 1 DC/solar, 2 AC (observed live on gen 1 /
+        firmware 1.7.1).
+
+        :returns: The charge source, or ChargeSource.UNKNOWN.
+        """
+        return ChargeSource(self._parse_int("bc", begin=1))
 
     @property
     def software_version(self) -> str:
@@ -477,4 +501,21 @@ class C1000(SolixBLEDevice):
 
         parameters = Parameters.parse(payload)
         _LOGGER.debug(f"Parameters: {parameters}")
+
+        # The C1000 streams nothing on its own, so a polled status update is the
+        # only telemetry path; feed it through the same handler the push models
+        # use so the properties, availability, and callbacks update.
+        await self._process_telemetry(parameters)
         return parameters
+
+    async def _keep_alive(self) -> int | None:
+        """Poll a status update to keep the device's telemetry fresh.
+
+        The C1000 does not stream telemetry, so there is nothing to subscribe to;
+        the connection stays useful only by polling. Returning the interval keeps
+        the base keep-alive task calling this.
+
+        :returns: Seconds to wait before polling again.
+        """
+        await self.get_status_update()
+        return STATUS_POLL_INTERVAL
