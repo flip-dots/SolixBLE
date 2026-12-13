@@ -11,3 +11,4 @@ tzlocal
 prompt-toolkit
 ruff
 mypy
+rich
