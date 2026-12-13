@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import io
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,12 +26,17 @@ from construct import (  # type: ignore[import-untyped]  # construct ships no ty
     Container,
 )
 
-from SolixBLE.const import FALLBACK_TZ
+from SolixBLE.cli import Console
+from SolixBLE.const import FALLBACK_TZ, UUID_IDENTIFIER
 from SolixBLE.constructs import Composer, Packet, PacketCommand, PacketPattern
 from SolixBLE.device import SolixBLEDevice
 from SolixBLE.protocols import EcdhPath, Keys, NegotiatedSession
 from SolixBLE.utilities import _to_bytes
-from tests.const import SOLIX_TEST_PRIVATE_KEY
+from tests.const import (
+    MOCK_BLE_DEVICE,
+    NEGOTIATION_RESPONSES_SOLIX,
+    SOLIX_TEST_PRIVATE_KEY,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -372,6 +378,7 @@ def make_advertisement(
     manufacturer_data: dict[int, bytes] | None = None,
     service_uuids: list[str] | None = None,
     local_name: str | None = None,
+    service_data: dict[str, bytes] | None = None,
 ) -> AdvertisementData:
     """
     Build a bleak scan result with the given fields.
@@ -379,11 +386,12 @@ def make_advertisement(
     :param manufacturer_data: Manufacturer data by company identifier.
     :param service_uuids: Advertised service UUIDs.
     :param local_name: Advertised local name.
+    :param service_data: Service data by service UUID.
     """
     return AdvertisementData(
         local_name=local_name,
         manufacturer_data=manufacturer_data or {},
-        service_data={},
+        service_data=service_data or {},
         service_uuids=service_uuids or [],
         tx_power=None,
         rssi=-60,
@@ -544,6 +552,42 @@ def frame_header(cmd: str, pattern: str = "030001") -> Container:
     return Packet.parse(build_frame(pattern, cmd))
 
 
+def console_seeing_c300(token: str | None = None) -> Console:
+    """
+    Return a console whose scanner finds the mock device.
+
+    It reports the device as a negotiating Anker device without a
+    manufacturer record.
+
+    :param token: Client token for the console.
+    """
+    advertisement = make_advertisement(service_uuids=[UUID_IDENTIFIER])
+    return Console(
+        scanner=scanner_reporting([(MOCK_BLE_DEVICE, advertisement)]),
+        token=token,
+        reply_wait=0,
+    )
+
+
+async def connect_console(console: Console, mock_bluetooth: MockDevice) -> list[str]:
+    """
+    Scan and connect the console to the mock device as a C300.
+
+    The mock answers with the recorded negotiation.
+
+    :param console: Console under test, from console_seeing_c300.
+    :param mock_bluetooth: The active mock device.
+    :returns: What the connect command printed.
+    """
+    for expected, responses in NEGOTIATION_RESPONSES_SOLIX.items():
+        mock_bluetooth.expect_ordered(
+            bytes.fromhex(expected),
+            [bytes.fromhex(response) for response in responses],
+        )
+    await console.run_line("scan 0")
+    return await console.run_line("connect 0 C300")
+
+
 def negotiation_steps_through(
     responses: dict[str, list[str]], stop_after: int,
 ) -> list[tuple[bytes, list[bytes]]]:
@@ -565,3 +609,16 @@ def negotiation_steps_through(
         if Packet.parse(bytes.fromhex(sent)).message == stop_after:
             break
     return steps
+
+
+class TerminalBuffer(io.StringIO):
+    """
+    Text written to a terminal, kept for a test to read.
+
+    It reports itself as a terminal, so output meant for one (colour
+    codes) is written to it.
+    """
+
+    def isatty(self) -> bool:
+        """Report a terminal."""
+        return True
