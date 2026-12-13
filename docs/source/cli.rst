@@ -21,6 +21,11 @@ the library's own classes and commands, so what works here works in code.
     ...
     solixble> frames 5
 
+In a terminal the output is drawn with `rich <https://rich.readthedocs.io>`_:
+scan results and ``info`` are tables, frames are coloured by direction, errors
+are red, and log records go through rich's log handler. ``capture`` writes the
+same output as plain text, laid out as above.
+
 Commands
 --------
 

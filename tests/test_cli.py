@@ -5,18 +5,23 @@
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from bleak.backends.device import BLEDevice
+from rich.console import Console as RichConsole
+from rich.table import Table
+from rich.text import Text
 
 from SolixBLE import C300, DisplayTimeout
 from SolixBLE.advertisement import ANKER_COMPANY_ID
 from SolixBLE.cli import (
     CAPTURE_NOTE,
     CONNECT_USAGE,
+    DIRECTION_STYLES,
+    STYLE_ERROR,
     CaptureHandler,
     Console,
     FrameLog,
@@ -25,7 +30,11 @@ from SolixBLE.cli import (
     PythonConsole,
     coerce_arguments,
     configure_logging,
+    frame_line,
+    frame_text,
     new_frame,
+    plain_lines,
+    show,
     split_args,
 )
 from SolixBLE.const import LEGACY_SERVICE, SERVICE_2215, UUID_IDENTIFIER
@@ -650,6 +659,69 @@ async def test_command_errors(
     console = Console(scanner=scanner_reporting([]), reply_wait=0)
     assert await console.run_line(line) == output
     assert not console.finished
+
+
+@pytest.mark.asyncio
+async def test_errors_are_styled_for_the_terminal() -> None:
+    """In a terminal a command's error is one red line, the same text as captured."""
+    console = Console(scanner=scanner_reporting([]), reply_wait=0)
+
+    outputs = await console.run("bogus")
+
+    assert len(outputs) == 1
+    assert isinstance(outputs[0], Text)
+    assert outputs[0].style == STYLE_ERROR
+    assert plain_lines(outputs) == ["! unknown command 'bogus'; help lists them"]
+
+
+@pytest.mark.asyncio
+async def test_scan_is_a_table_in_the_terminal() -> None:
+    """``scan`` gives a table, the factory's class styled, laid out as captured."""
+    anker = BLEDevice("AA:BB:CC:DD:EE:01", "A2345_B345", None)
+    advertisement = make_advertisement(
+        manufacturer_data={ANKER_COMPANY_ID: bytes.fromhex(A2345_RECORD)},
+        local_name="A2345_B345",
+    )
+    console = Console(scanner=scanner_reporting([(anker, advertisement)]), reply_wait=0)
+
+    outputs = await console.run("scan 0")
+
+    assert isinstance(outputs[0], Table)
+    class_column = outputs[0].columns[7]
+    assert class_column.header == "class"
+    cells = list(class_column.cells)
+    assert isinstance(cells[0], Text)
+    assert cells[0].plain == "PrimeCharger250w"
+    assert cells[0].style == "green"
+    assert plain_lines(outputs)[1].split()[7] == "PrimeCharger250w"
+
+
+def test_frame_direction_is_styled() -> None:
+    """A frame's direction is coloured; its plain text is the captured line."""
+    frame = new_frame(
+        time=datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC),
+        device="0",
+        direction="in",
+        pattern=bytes.fromhex("030001"),
+        cmd=bytes.fromhex("0801"),
+        cleartext=bytes.fromhex("00a10101"),
+    )
+
+    text = frame_text(frame)
+
+    assert text.plain == frame_line(frame)
+    assert text.plain.startswith("03:04:05.678 [0] in  030001 0801 00a10101")
+    styles = {text.plain[span.start : span.end]: span.style for span in text.spans}
+    assert styles["in "] == DIRECTION_STYLES["in"]
+
+
+def test_show_prints_output_as_given() -> None:
+    """Terminal output is never read as markup, so brackets print as typed."""
+    terminal = RichConsole(record=True, width=80)
+
+    show(terminal, "[bold]{'a1': [1]}[/bold]")
+
+    assert terminal.export_text() == "[bold]{'a1': [1]}[/bold]\n"
 
 
 @pytest.mark.asyncio

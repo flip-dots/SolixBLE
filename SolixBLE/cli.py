@@ -17,6 +17,7 @@ import asyncio
 import codeop
 import copy
 import inspect
+import io
 import json
 import logging
 import re
@@ -42,6 +43,10 @@ from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.patch_stdout import patch_stdout
+from rich.console import Console as RichConsole
+from rich.logging import RichHandler
+from rich.table import Table
+from rich.text import Text
 
 import SolixBLE
 
@@ -68,6 +73,7 @@ if TYPE_CHECKING:
 
     from bleak import BleakClient
     from prompt_toolkit.document import Document
+    from rich.console import RenderableType
 
 PROMPT = "solixble> "
 #: Channel byte of the factory lane, refused unless the console allows it.
@@ -91,6 +97,15 @@ CAPTURE_NOTE = (
     "! the capture holds decrypted frames, the client token and device serials"
     " in clear: keep it out of version control and redact it before sharing"
 )
+#: Terminal styles of the console's output; plain text drops them.
+STYLE_ERROR = "bold red"
+STYLE_NOTE = "yellow"
+STYLE_HEADER = "bold cyan"
+STYLE_NAME = "cyan"
+DIRECTION_STYLES = {"in": "green", "out": "magenta"}
+LINK_STYLES = {"negotiated": "green", "connected": "yellow", "down": "red"}
+#: Width tables are laid out in as plain text, wide enough that none wraps.
+PLAIN_WIDTH = 10_000
 DEFAULT_SCAN_SECONDS = 5.0
 DEFAULT_FRAMES = 20
 FRAME_HISTORY = 1000
@@ -172,19 +187,95 @@ def new_frame(  # noqa: PLR0913  # one argument per frame field
     )
 
 
-def frame_line(frame: Container) -> str:
-    """Return a frame as one console line: time, [device], then the frame.
+def frame_text(frame: Container) -> Text:
+    """Return a frame as one styled console line: time, [device], then the frame.
 
     :param frame: A frame from :func:`new_frame`.
     """
     clear = frame.cleartext.hex() if frame.cleartext is not None else "undecryptable"
-    text = (
-        f"{frame.time:%H:%M:%S.%f}"[:-3]
-        + f" [{frame.device}] {frame.direction:<3} {frame.pattern.hex()}"
-        + f" {frame.cmd.hex()} {clear}"
+    text = Text.assemble(
+        (f"{frame.time:%H:%M:%S.%f}"[:-3], "dim"),
+        f" [{frame.device}] ",
+        (f"{frame.direction:<3}", DIRECTION_STYLES.get(frame.direction, "")),
+        (f" {frame.pattern.hex()} {frame.cmd.hex()}", "bold"),
+        (f" {clear}", STYLE_ERROR if frame.cleartext is None else ""),
     )
     described = describe(frame.cleartext)
-    return f"{text}  {described}" if described else text
+    if described:
+        text.append(f"  {described}", style=STYLE_NAME)
+    return text
+
+
+def frame_line(frame: Container) -> str:
+    """Return a frame as one plain console line: time, [device], then the frame.
+
+    :param frame: A frame from :func:`new_frame`.
+    """
+    return frame_text(frame).plain
+
+
+def error_text(message: str) -> Text:
+    """Return a console error line.
+
+    :param message: Why the command could not run.
+    """
+    return Text(f"! {message}", style=STYLE_ERROR)
+
+
+def named_text(name: str, value: object) -> Text:
+    """Return a ``name = repr(value)`` line, the name styled.
+
+    :param name: A property or constant name.
+    :param value: Its value.
+    """
+    return Text.assemble((name, STYLE_NAME), f" = {value!r}")
+
+
+def column_table(header: Iterable[str]) -> Table:
+    """Return an empty table of columns two spaces apart, without borders.
+
+    :param header: The column titles.
+    """
+    table = Table(
+        box=None,
+        padding=(0, 2, 0, 0),
+        pad_edge=False,
+        header_style=STYLE_HEADER,
+    )
+    for title in header:
+        table.add_column(title)
+    return table
+
+
+def label_table(rows: Iterable[tuple[str, str]]) -> Table:
+    """Return labelled values, the labels in one styled column.
+
+    :param rows: Each row's label and value.
+    """
+    table = Table.grid(padding=(0, 1, 0, 0))
+    table.add_column(style=STYLE_HEADER)
+    table.add_column()
+    for label, value in rows:
+        table.add_row(Text(label), Text(value))
+    return table
+
+
+def plain_lines(outputs: Iterable[RenderableType]) -> list[str]:
+    """Return console output as plain text lines, as captured and tested.
+
+    :param outputs: What a command returned: strings, texts and tables.
+    """
+    lines: list[str] = []
+    for output in outputs:
+        if isinstance(output, str):
+            lines.append(output)
+        elif isinstance(output, Text):
+            lines.append(output.plain)
+        else:
+            buffer = io.StringIO()
+            RichConsole(file=buffer, width=PLAIN_WIDTH, color_system=None).print(output)
+            lines.extend(line.rstrip() for line in buffer.getvalue().splitlines())
+    return lines
 
 
 def capture_line(frame: Container) -> str:
@@ -717,40 +808,48 @@ class Console:
         self._allow_factory_channel = allow_factory_channel
         self._reply_wait = reply_wait
 
-    async def run_line(self, line: str) -> list[str]:
+    async def run(self, line: str) -> list[RenderableType]:
         """Run one command line, note it and its output in the capture.
 
         Frame lines are left out of the note; the capture already holds the
         frames themselves.
 
         :param line: The command line.
+        :returns: What the command prints, styled for a terminal.
         """
         if line.strip():
             self.frames.note(f"{PROMPT}{line.strip()}")
         mark = self.frames.total
-        lines = await self._run(line)
+        outputs = await self._run(line)
         frame_lines = {frame_line(frame) for frame in self.frames.since(mark)}
         if not line.strip().startswith("frames"):
-            for output in lines:
+            for output in plain_lines(outputs):
                 if output not in frame_lines:
                     self.frames.note(output)
-        return lines
+        return outputs
 
-    async def _run(self, line: str) -> list[str]:
+    async def run_line(self, line: str) -> list[str]:
+        """Run one command line and return what it prints as plain text.
+
+        :param line: The command line.
+        """
+        return plain_lines(await self.run(line))
+
+    async def _run(self, line: str) -> list[RenderableType]:
         """Run one command line and return what it prints."""
         words = split_args(line.strip())
         if not words:
             return []
         if words[0] not in self.COMMANDS:
-            return [f"! unknown command {words[0]!r}; help lists them"]
+            return [error_text(f"unknown command {words[0]!r}; help lists them")]
         handler = getattr(self, f"_cmd_{words[0]}")
         try:
-            lines: list[str] = await handler(words[1:])
+            outputs: list[RenderableType] = await handler(words[1:])
         except CommandError as error:
-            return [f"! {error}"]
+            return [error_text(str(error))]
         except Exception as error:  # noqa: BLE001  # a failed command must not end the session
-            return [f"! {type(error).__name__}: {error}"]
-        return lines
+            return [error_text(f"{type(error).__name__}: {error}")]
+        return outputs
 
     def namespace(self) -> dict[str, object]:
         """Return the names the Python console starts with."""
@@ -790,7 +889,7 @@ class Console:
         self.finished = True
         return []
 
-    async def _cmd_scan(self, args: list[str]) -> list[str]:
+    async def _cmd_scan(self, args: list[str]) -> list[RenderableType]:
         raw = "raw" in args
         numbers = [arg for arg in args if arg != "raw"]
         seconds = float(numbers[0]) if numbers else DEFAULT_SCAN_SECONDS
@@ -806,7 +905,7 @@ class Console:
             found.values(),
             key=lambda result: -result[1].rssi,
         )
-        return self._scan_table() + (self._raw_lines() if raw else [])
+        return [self._scan_table(), *(self._raw_lines() if raw else [])]
 
     def _raw_lines(self) -> list[str]:
         """Return each scanned device's advertisement as raw bytes, by index.
@@ -839,37 +938,29 @@ class Console:
                 )
         return lines
 
-    def _scan_table(self) -> list[str]:
-        """Return the last scan as a table."""
-        rows = [("#", "address", "name", "mac", "type", "sku", "cap", "class", "rssi")]
+    def _scan_table(self) -> Table:
+        """Return the last scan as a table, the factory's class in green."""
+        table = column_table(
+            ("#", "address", "name", "mac", "type", "sku", "cap", "class", "rssi"),
+        )
         for index, (ble_device, advertisement) in enumerate(self.results):
             record = record_from_advertisement(advertisement)
             cls = device_class_from_advertisement(advertisement, ble_device.name)
             capability = record.capability if record is not None else None
-            rows.append(
-                (
-                    str(index),
-                    ble_device.address,
-                    advertisement.local_name or ble_device.name or "",
-                    record.mac.hex() if record is not None else "",
-                    record.product_type.hex() if record is not None else "",
-                    record.sku if record is not None else "",
-                    f"{capability:02x}" if capability is not None else "",
-                    cls.__name__
-                    if cls is not None
-                    else f"({_transport_without_class(advertisement)})",
-                    str(advertisement.rssi),
-                ),
+            table.add_row(
+                Text(str(index)),
+                Text(ble_device.address),
+                Text(advertisement.local_name or ble_device.name or ""),
+                Text(record.mac.hex() if record is not None else ""),
+                Text(record.product_type.hex() if record is not None else ""),
+                Text(record.sku if record is not None else ""),
+                Text(f"{capability:02x}" if capability is not None else ""),
+                Text(cls.__name__, style="green")
+                if cls is not None
+                else Text(f"({_transport_without_class(advertisement)})", style="dim"),
+                Text(str(advertisement.rssi)),
             )
-        widths = [
-            max(len(row[column]) for row in rows) for column in range(len(rows[0]))
-        ]
-        return [
-            "  ".join(
-                cell.ljust(width) for cell, width in zip(row, widths, strict=True)
-            ).rstrip()
-            for row in rows
-        ]
+        return table
 
     def _find(self, key: str) -> ScanResult | None:
         """Return the scanned device a key names: an index, advert MAC or address."""
@@ -885,7 +976,7 @@ class Console:
                 return result
         return None
 
-    async def _cmd_connect(self, args: list[str]) -> list[str]:
+    async def _cmd_connect(self, args: list[str]) -> list[RenderableType]:
         positional, no_advert, outer, no_register, manual = _connect_options(args)
         if not positional:
             raise CommandError(CONNECT_USAGE)
@@ -916,8 +1007,8 @@ class Console:
         if not await device.connect():
             await device.disconnect()
             return [
-                f"! could not connect to {ble_device.address}",
-                *self._info(device),
+                error_text(f"could not connect to {ble_device.address}"),
+                self._info(device),
             ]
         if slot is None:
             self.devices.append(device)
@@ -925,7 +1016,7 @@ class Console:
         else:
             self.devices[slot] = device
         self.current = device
-        return [f"[{slot}] connected", *self._info(device)]
+        return [Text(f"[{slot}] connected", style="green"), self._info(device)]
 
     def _slot_for(self, address: str) -> int | None:
         """Return the index of a released device at ``address``, to connect into.
@@ -963,12 +1054,20 @@ class Console:
             raise CommandError(msg)
         return cls
 
-    async def _cmd_devices(self, _args: list[str]) -> list[str]:
-        return [
-            f"{'*' if device is self.current else ' '}[{index}] {device.name} "
-            f"{device.address} {model_class(device).__name__} {_link_state(device)}"
-            for index, device in enumerate(self.devices)
-        ]
+    async def _cmd_devices(self, _args: list[str]) -> list[RenderableType]:
+        lines: list[RenderableType] = []
+        for index, device in enumerate(self.devices):
+            state = _link_state(device)
+            lines.append(
+                Text.assemble(
+                    ("*" if device is self.current else " ", "bold"),
+                    f"[{index}] {device.name} {device.address} ",
+                    (model_class(device).__name__, STYLE_NAME),
+                    " ",
+                    (state, LINK_STYLES[state]),
+                ),
+            )
+        return lines
 
     def _index(self, args: list[str]) -> int:
         """Return the device index in ``args``, else the current device's."""
@@ -980,7 +1079,7 @@ class Console:
             return index
         return self.devices.index(self._device())
 
-    async def _cmd_use(self, args: list[str]) -> list[str]:
+    async def _cmd_use(self, args: list[str]) -> list[RenderableType]:
         self.current = self.devices[self._index(args)]
         return await self._cmd_devices([])
 
@@ -999,20 +1098,20 @@ class Console:
         await device.disconnect()
         return [f"released [{index}] {device.name}; reconnect {index} retakes it"]
 
-    async def _cmd_reconnect(self, args: list[str]) -> list[str]:
+    async def _cmd_reconnect(self, args: list[str]) -> list[RenderableType]:
         index = self._index(args)
         device = self.devices[index]
         if not await device.connect():
             return [
-                f"! could not reconnect [{index}] {device.name}",
-                *self._info(device),
+                error_text(f"could not reconnect [{index}] {device.name}"),
+                self._info(device),
             ]
-        return [f"[{index}] reconnected", *self._info(device)]
+        return [Text(f"[{index}] reconnected", style="green"), self._info(device)]
 
-    async def _cmd_info(self, _args: list[str]) -> list[str]:
-        return self._info(self._device())
+    async def _cmd_info(self, _args: list[str]) -> list[RenderableType]:
+        return [self._info(self._device())]
 
-    def _info(self, device: SolixBLEDevice) -> list[str]:
+    def _info(self, device: SolixBLEDevice) -> Table:
         """Return the class, link state, negotiation and announcement of a device."""
         session = device._session  # noqa: SLF001
         rows = [
@@ -1033,8 +1132,7 @@ class Console:
                 for name, value in vars(announcement).items()
                 if value is not None
             )
-        width = max(len(label) for label, _ in rows)
-        return [f"{label:<{width}} {value}" for label, value in rows]
+        return label_table(rows)
 
     async def _cmd_data(self, args: list[str]) -> list[str]:
         data = self._device()._data  # noqa: SLF001
@@ -1042,9 +1140,9 @@ class Console:
             return ["(no telemetry yet)"]
         return data.to_str(verbose=args == ["verbose"]).splitlines()
 
-    async def _cmd_props(self, _args: list[str]) -> list[str]:
+    async def _cmd_props(self, _args: list[str]) -> list[RenderableType]:
         device = self._device()
-        lines = []
+        lines: list[RenderableType] = []
         for name in sorted(dir(type(device))):
             if name.startswith("_") or not isinstance(
                 getattr(type(device), name),
@@ -1055,15 +1153,15 @@ class Console:
                 value = getattr(device, name)
             except Exception as error:  # noqa: BLE001  # one failing property must not hide the rest
                 value = f"<{type(error).__name__}: {error}>"
-            lines.append(f"{name} = {value!r}")
+            lines.append(named_text(name, value))
         return lines
 
-    async def _cmd_constants(self, _args: list[str]) -> list[str]:
+    async def _cmd_constants(self, _args: list[str]) -> list[RenderableType]:
         return [
-            f"{name} = {value!r}" for name, value in constants(self._device()).items()
+            named_text(name, value) for name, value in constants(self._device()).items()
         ]
 
-    async def _cmd_call(self, args: list[str]) -> list[str]:
+    async def _cmd_call(self, args: list[str]) -> list[RenderableType]:
         if not args:
             msg = "call <method> [args]"
             raise CommandError(msg)
@@ -1109,7 +1207,7 @@ class Console:
             raise CommandError(msg)
         return value
 
-    async def _cmd_send(self, args: list[str]) -> list[str]:
+    async def _cmd_send(self, args: list[str]) -> list[RenderableType]:
         if len(args) < 2:  # noqa: PLR2004  # cmd and parameters
             msg = "send <cmd> <params> [kwargs]"
             raise CommandError(msg)
@@ -1122,7 +1220,7 @@ class Console:
         )
         return await self._replies(mark)
 
-    async def _cmd_packet(self, args: list[str]) -> list[str]:
+    async def _cmd_packet(self, args: list[str]) -> list[RenderableType]:
         if len(args) < 3:  # noqa: PLR2004  # pattern, cmd and parameters
             msg = "packet <pattern> <cmd> <params> [kwargs]"
             raise CommandError(msg)
@@ -1135,7 +1233,7 @@ class Console:
         command.composer = pattern.composer
         return await self._send_raw(pattern.channel, command, args[2], args[3:])
 
-    async def _cmd_nego(self, args: list[str]) -> list[str]:
+    async def _cmd_nego(self, args: list[str]) -> list[RenderableType]:
         if len(args) < 2:  # noqa: PLR2004  # cmd and parameters
             msg = "nego <cmd> <params> [kwargs]"
             raise CommandError(msg)
@@ -1148,7 +1246,7 @@ class Console:
         command: Container,
         parameters: str,
         rest: list[str],
-    ) -> list[str]:
+    ) -> list[RenderableType]:
         """Send a packet as typed and return the frames that follow it."""
         device = self._device()
         if not device.connected:
@@ -1164,16 +1262,16 @@ class Console:
         )
         return await self._replies(mark)
 
-    async def _replies(self, mark: int) -> list[str]:
+    async def _replies(self, mark: int) -> list[RenderableType]:
         """Wait for replies, then return the frames recorded since ``mark``."""
         await asyncio.sleep(self._reply_wait)
-        return [frame_line(frame) for frame in self.frames.since(mark)]
+        return [frame_text(frame) for frame in self.frames.since(mark)]
 
-    async def _cmd_frames(self, args: list[str]) -> list[str]:
+    async def _cmd_frames(self, args: list[str]) -> list[RenderableType]:
         count = int(args[0]) if args else DEFAULT_FRAMES
-        return [frame_line(frame) for frame in list(self.frames.frames)[-count:]]
+        return [frame_text(frame) for frame in list(self.frames.frames)[-count:]]
 
-    async def _cmd_capture(self, args: list[str]) -> list[str]:
+    async def _cmd_capture(self, args: list[str]) -> list[RenderableType]:
         if not args:
             path = self.frames.capture_path
             return [f"capturing to {path}" if path is not None else "not capturing"]
@@ -1181,7 +1279,10 @@ class Console:
             self.frames.capture(None)
             return ["capture off"]
         await asyncio.to_thread(self.frames.capture_to, args[0])
-        return [f"capturing to {self.frames.capture_path} (appending)", CAPTURE_NOTE]
+        return [
+            f"capturing to {self.frames.capture_path} (appending)",
+            Text(CAPTURE_NOTE, style=STYLE_NOTE),
+        ]
 
     async def _cmd_token(self, args: list[str]) -> list[str]:
         if args:
@@ -1441,11 +1542,18 @@ async def interactive(
         completer=CommandCompleter(console),
         complete_while_typing=True,
     )
+    # Decided before patch_stdout replaces stdout with a proxy that isn't a tty
+    terminal = RichConsole(force_terminal=sys.stdout.isatty())
     with patch_stdout():
-        logging.basicConfig(level=logging.WARNING)
+        logging.basicConfig(
+            level=logging.WARNING,
+            format="%(message)s",
+            datefmt="[%X]",
+            handlers=[RichHandler(console=terminal, rich_tracebacks=True)],
+        )
         configure_logging(log_level, bleak_log_level)
         logging.getLogger().addHandler(CaptureHandler(console.frames))
-        sys.stdout.write("solixble: help lists the commands.\n")
+        terminal.print("solixble: help lists the commands.", style=STYLE_HEADER)
         try:
             while not console.finished:
                 try:
@@ -1457,10 +1565,27 @@ async def interactive(
                 if line.strip() == "console":
                     await python_prompt(console, Path(f"{history}.console"))
                     continue
-                for output in await console.run_line(line):
-                    sys.stdout.write(output + "\n")
+                for output in await console.run(line):
+                    show(terminal, output)
         finally:
             await console.close()
+
+
+def show(terminal: RichConsole, output: RenderableType) -> None:
+    """Print one piece of command output to the terminal.
+
+    Text is printed as given, never read as markup, and left to the terminal
+    to wrap, so a long frame copies as one line.
+
+    :param terminal: The terminal's console.
+    :param output: A string, text or table from a command.
+    """
+    terminal.print(
+        output,
+        markup=False,
+        highlight=False,
+        soft_wrap=not isinstance(output, Table),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
