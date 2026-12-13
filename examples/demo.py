@@ -21,6 +21,7 @@ from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt
 from rich.table import Table
 
 from SolixBLE import (
+    C200DC,
     C300,
     C300DC,
     C800,
@@ -41,6 +42,7 @@ from SolixBLE import (
 from SolixBLE.states import PortStatus
 
 MODELS = {
+    "C200DC": C200DC,
     "C300": C300,
     "C300DC": C300DC,
     "C800": C800,

@@ -7,6 +7,7 @@
 from .advertisement import capability_from_advertisement, is_anker
 from .device import SolixBLEDevice
 from .devices import (
+    C200DC,
     C300,
     C300DC,
     C800,
@@ -30,6 +31,8 @@ from .protocols import UnsupportedNegotiation
 from .states import (
     ChargingStatus,
     ChargingStatusF3800,
+    DeviceTimeout,
+    DisplayBrightness,
     DisplayTimeout,
     LightStatus,
     PortOverload,
@@ -39,6 +42,7 @@ from .states import (
 from .utilities import discover_devices, set_region
 
 __all__ = [
+    "C200DC",
     "C300",
     "C300DC",
     "C800",
@@ -49,6 +53,8 @@ __all__ = [
     "F3800",
     "ChargingStatus",
     "ChargingStatusF3800",
+    "DeviceTimeout",
+    "DisplayBrightness",
     "DisplayTimeout",
     "Generic",
     "LightStatus",

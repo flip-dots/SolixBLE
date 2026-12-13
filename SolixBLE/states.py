@@ -127,6 +127,34 @@ class LightStatus(Enum):
         return cls.UNKNOWN
 
 
+class DisplayBrightness(Enum):
+    """The brightness of the display, on devices with three fixed levels.
+
+    For devices that have no light, where the light statuses of off and SOS
+    do not apply.
+    """
+
+    #: The brightness is unknown.
+    UNKNOWN = -1
+
+    #: Low brightness.
+    LOW = 1
+
+    #: Medium brightness.
+    MEDIUM = 2
+
+    #: High brightness.
+    HIGH = 3
+
+    @classmethod
+    def _missing_(cls, value: object) -> DisplayBrightness:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected display brightness '{value}'. Returning DisplayBrightness.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
 class LightMode(Enum):
     """The light mode of the device."""
 
@@ -174,6 +202,48 @@ class DisplayTimeout(Enum):
         """Return the unknown value if the value is not recognized."""
         _LOGGER.warning(
             f"Unexpected display timeout '{value}'. Returning DisplayTimeout.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
+class DeviceTimeout(Enum):
+    """How long an idle device waits before switching itself off, in minutes.
+
+    Only specific values are allowed.
+    """
+
+    #: The device timeout is unknown.
+    UNKNOWN = -1
+
+    #: The device never switches itself off.
+    NEVER = 0
+
+    #: 30 minutes.
+    M30 = 30
+
+    #: 60 minutes (1h).
+    M60 = 60
+
+    #: 120 minutes (2h).
+    M120 = 120
+
+    #: 240 minutes (4h).
+    M240 = 240
+
+    #: 360 minutes (6h).
+    M360 = 360
+
+    #: 720 minutes (12h).
+    M720 = 720
+
+    #: 1440 minutes (24h).
+    M1440 = 1440
+
+    @classmethod
+    def _missing_(cls, value: object) -> DeviceTimeout:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected device timeout '{value}'. Returning DeviceTimeout.UNKNOWN",
         )
         return cls.UNKNOWN
 
