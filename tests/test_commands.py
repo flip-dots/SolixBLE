@@ -97,6 +97,11 @@ async def test_send_command(
     device = device_class(MOCK_BLE_DEVICE)
     device._client = mock.AsyncMock()
     device._encrypt_payload = lambda x: x
+    # A message type's encrypted flag follows the session (see
+    # test_send_command_message_type); give every device a keyed session so
+    # that style of command matches a real encrypted connection. The older
+    # hex cmd= form keeps its flags as written and ignores this.
+    install_session_keys(device, bytes(range(32)))
     with (
         mock.patch("SolixBLE.constructs.Packet.build") as mock_build,
         mock.patch("SolixBLE.SolixBLEDevice.negotiated", return_value=True),

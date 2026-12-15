@@ -7,7 +7,15 @@
 import logging
 from datetime import datetime, timedelta
 
-from SolixBLE.constructs import ParameterDict, Parameters
+from construct import (  # type: ignore[import-untyped]  # construct ships no type stubs
+    Container,
+    GreedyBytes,
+    Int8ul,
+    Int16ul,
+    Struct,
+)
+
+from SolixBLE.constructs import Channel, ParameterDict, Parameters
 
 from ..const import (
     DEFAULT_METADATA_FLOAT,
@@ -25,67 +33,65 @@ from ..states import (
 )
 
 #: Toggles the AC output. Shared with the F3800, F2600, C300, C800 and C1000.
-CMD_AC_OUTPUT = "404a"
+CMD_AC_OUTPUT = 0x04A
 
 #: Toggles the DC output. Shared with the F3800, F2600, C300, C800 and C1000.
-CMD_DC_OUTPUT = "404b"
+CMD_DC_OUTPUT = 0x04B
 
 #: Requests a full status update, including configuration parameters that are
 #: not present in the streamed telemetry.
-CMD_STATUS_REQUEST = "4040"
+CMD_STATUS_REQUEST = 0x040
 
-#: Command the device replies to a status request with.
-CMD_STATUS_RESPONSE = "c840"
+#: Message type the device replies to a status request with, response bit
+#: included.
+CMD_STATUS_RESPONSE = 0x840
 
 #: Sets the AC output auto-off timer. Shared with the F2600.
-CMD_AC_TIMER = "4042"
+CMD_AC_TIMER = 0x042
 
 #: Sets the car charger auto-off timer. Shared with the F2600.
-CMD_DC_TIMER = "4043"
+CMD_DC_TIMER = 0x043
 
 #: Sets the AC recharging power limit. Shared with the F2600.
-CMD_AC_CHARGING_POWER = "4044"
+CMD_AC_CHARGING_POWER = 0x044
 
 #: Sets the device auto power off timeout. Not seen on other models.
-CMD_DEVICE_TIMEOUT = "4045"
+CMD_DEVICE_TIMEOUT = 0x045
 
 #: Sets the display blanking timeout. Shared with the C300, C800, C1000 and
 #: F2600.
-CMD_DISPLAY_TIMEOUT = "4046"
+CMD_DISPLAY_TIMEOUT = 0x046
 
 #: Sets both battery charge limits in a single write. Not seen on other models.
-CMD_BATTERY_LIMITS = "4048"
+CMD_BATTERY_LIMITS = 0x048
 
 #: Sets the display brightness. Shared with the C300, C800, C1000 and F2600.
-CMD_DISPLAY_MODE = "404c"
+CMD_DISPLAY_MODE = 0x04C
 
 #: Toggles the light. Shared with the C300, C800, C1000 and F2600, where it
 #: also selects a brightness. The F3800 Plus light has no levels.
-CMD_LIGHT_MODE = "404f"
+CMD_LIGHT_MODE = 0x04F
 
 #: Turns the display on or off. Shared with the C300, C800, C1000 and F2600.
-CMD_DISPLAY_ON_OFF = "4052"
+CMD_DISPLAY_ON_OFF = 0x052
 
 #: Toggles car charger output power saving mode. Not seen on other models.
-#: Distinct from the F2600's CMD_POWER_SAVING_MODE (404e).
-CMD_CAR_CHARGER_POWER_SAVING = "4076"
+#: Distinct from the F2600's CMD_POWER_SAVING_MODE (0x04e).
+CMD_CAR_CHARGER_POWER_SAVING = 0x076
 
 #: Toggles smart AC output mode. Not seen on other models.
-CMD_SMART_AC_OUTPUT = "4077"
+CMD_SMART_AC_OUTPUT = 0x077
 
 #: Rewrites the whole generator wattage record. Deliberately not implemented:
 #: only the first field of its 23 byte argument has been identified, and a
 #: wrong write lands on the live 240V charging circuit.
-CMD_GENERATOR_WATTAGES = "4078"
+CMD_GENERATOR_WATTAGES = 0x078
 
 #: Toggles the output port memory switch. Not seen on other models.
-CMD_OUTPUT_PORT_MEMORY = "4079"
+CMD_OUTPUT_PORT_MEMORY = 0x079
 
 #: Toggles generator charging. Not seen on other models.
-CMD_GENERATOR_CHARGING = "407a"
-
-#: Packet pattern used by the device for session (post-negotiation) messages.
-PATTERN_SESSION = "03010f"
+CMD_GENERATOR_CHARGING = 0x07A
 
 PARAMETERS_STATUS_REQUEST = {
     "a1": {
@@ -172,19 +178,36 @@ PARAMETERS_TIMER = {
     },
 }
 
-#: Byte offsets of the fields packed into parameter e4, after its type byte.
-E4_INPUT_STATUS = 0
-E4_INPUT_POWER = slice(1, 3)
-E4_INPUT_VOLTAGE = slice(3, 5)
-E4_120V_RUNNING = slice(5, 7)
-E4_120V_MAX_RECHARGING = slice(7, 9)
-E4_240V_RUNNING = slice(9, 11)
-E4_240V_MAX_RECHARGING = slice(11, 13)
+#: The battery charging and discharging limits packed into parameter d1, by
+#: the construct.Struct pattern SolixBLE.protocols.base.CAPABILITY_FIELDS uses
+#: for a negotiation reply's packed tags.
+D1_FIELDS = Struct(
+    "_type" / Int8ul,
+    "charging_limit" / Int8ul,
+    "discharging_limit" / Int8ul,
+)
 
-#: Byte offsets of the mode flags packed into parameter f8, counted after its
-#: type byte. These use 1 for off and 2 for on rather than the usual 0 and 1.
-F8_CAR_CHARGER_POWER_SAVING = 0
-F8_SMART_AC_OUTPUT = 1
+#: Fields packed into parameter e4, same pattern as D1_FIELDS.
+E4_FIELDS = Struct(
+    "_type" / Int8ul,
+    "generator_input_status" / Int8ul,
+    "generator_input_power" / Int16ul,
+    "generator_input_voltage" / Int16ul,
+    "generator_120v_running_wattage" / Int16ul,
+    "generator_120v_max_recharging_wattage" / Int16ul,
+    "generator_240v_running_wattage" / Int16ul,
+    "generator_240v_max_recharging_wattage" / Int16ul,
+)
+
+#: Mode flags packed into parameter f8, same pattern as E4_FIELDS. These use
+#: 1 for off and 2 for on rather than the usual 0 and 1; the rest of the
+#: record is unidentified.
+F8_FIELDS = Struct(
+    "_type" / Int8ul,
+    "car_charger_power_saving" / Int8ul,
+    "smart_ac_output" / Int8ul,
+    "_unknown" / GreedyBytes,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -553,7 +576,8 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Charging limit percentage or default int value.
         """
-        return self._parse_optional_int("d1", begin=1, end=2)
+        fields = self._parse_packed("d1", D1_FIELDS)
+        return fields.charging_limit if fields is not None else DEFAULT_METADATA_INT
 
     @property
     def discharging_limit(self) -> int:
@@ -563,7 +587,8 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Discharging limit percentage or default int value.
         """
-        return self._parse_optional_int("d1", begin=2, end=3)
+        fields = self._parse_packed("d1", D1_FIELDS)
+        return fields.discharging_limit if fields is not None else DEFAULT_METADATA_INT
 
     @property
     def light(self) -> PortStatus:
@@ -618,7 +643,7 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Status of car charger power saving mode.
         """
-        return self._parse_f8_flag(F8_CAR_CHARGER_POWER_SAVING)
+        return self._parse_f8_flag("car_charger_power_saving")
 
     @property
     def smart_ac_output(self) -> PortStatus:
@@ -628,7 +653,7 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Status of smart AC output mode.
         """
-        return self._parse_f8_flag(F8_SMART_AC_OUTPUT)
+        return self._parse_f8_flag("smart_ac_output")
 
     def _parse_optional_int(
         self, key: str, begin: int = None, end: int = None, signed: bool = False
@@ -650,16 +675,29 @@ class F3800Plus(SolixBLEDevice):
             return DEFAULT_METADATA_INT
         return self._parse_int(key, begin=begin, end=end, signed=signed)
 
-    def _parse_f8_flag(self, offset: int) -> PortStatus:
+    def _parse_packed(self, key: str, struct: Struct) -> Container | None:
+        """Parse a parameter packed with multiple fields, tolerating its absence.
+
+        :param key: Key of the parameter the struct's bytes are in.
+        :param struct: Struct describing the parameter's packed fields, in the
+            tag -> Struct form SolixBLE.protocols.base.CAPABILITY_FIELDS uses.
+        :returns: The parsed fields, or None if the key is absent.
+        """
+        if not self._data or key not in self._data:
+            return None
+        return struct.parse(self._data[key].value_legacy)
+
+    def _parse_f8_flag(self, flag: str) -> PortStatus:
         """Read one of the mode flags packed into parameter f8.
 
         The record encodes off as 1 and on as 2, rather than the 0 and 1 used
         by every other toggle on this device.
 
-        :param offset: Byte offset of the flag after the type byte.
+        :param flag: Name of the flag field in F8_FIELDS.
         :returns: Status of the flag.
         """
-        value = self._parse_optional_int("f8", begin=1 + offset, end=2 + offset)
+        fields = self._parse_packed("f8", F8_FIELDS)
+        value = getattr(fields, flag) if fields is not None else None
         if value == 1:
             return PortStatus.NOT_CONNECTED
         if value == 2:
@@ -696,10 +734,12 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Status of the generator input.
         """
+        fields = self._parse_packed("e4", E4_FIELDS)
         try:
             return GeneratorInputStatus(
-                self._parse_optional_int("e4", begin=1 + E4_INPUT_STATUS,
-                                end=2 + E4_INPUT_STATUS)
+                fields.generator_input_status
+                if fields is not None
+                else DEFAULT_METADATA_INT
             )
         except ValueError:
             return GeneratorInputStatus.UNKNOWN
@@ -729,8 +769,9 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Generator input power in watts or default int value.
         """
-        return self._parse_int(
-            "e4", begin=1 + E4_INPUT_POWER.start, end=1 + E4_INPUT_POWER.stop
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_input_power if fields is not None else DEFAULT_METADATA_INT
         )
 
     @property
@@ -739,8 +780,11 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Generator input voltage or default int value.
         """
-        return self._parse_int(
-            "e4", begin=1 + E4_INPUT_VOLTAGE.start, end=1 + E4_INPUT_VOLTAGE.stop
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_input_voltage
+            if fields is not None
+            else DEFAULT_METADATA_INT
         )
 
     @property
@@ -751,8 +795,11 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Configured wattage or default int value.
         """
-        return self._parse_int(
-            "e4", begin=1 + E4_120V_RUNNING.start, end=1 + E4_120V_RUNNING.stop
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_120v_running_wattage
+            if fields is not None
+            else DEFAULT_METADATA_INT
         )
 
     @property
@@ -763,10 +810,11 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Configured wattage or default int value.
         """
-        return self._parse_int(
-            "e4",
-            begin=1 + E4_120V_MAX_RECHARGING.start,
-            end=1 + E4_120V_MAX_RECHARGING.stop,
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_120v_max_recharging_wattage
+            if fields is not None
+            else DEFAULT_METADATA_INT
         )
 
     @property
@@ -777,8 +825,11 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Configured wattage or default int value.
         """
-        return self._parse_int(
-            "e4", begin=1 + E4_240V_RUNNING.start, end=1 + E4_240V_RUNNING.stop
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_240v_running_wattage
+            if fields is not None
+            else DEFAULT_METADATA_INT
         )
 
     @property
@@ -789,10 +840,11 @@ class F3800Plus(SolixBLEDevice):
 
         :returns: Configured wattage or default int value.
         """
-        return self._parse_int(
-            "e4",
-            begin=1 + E4_240V_MAX_RECHARGING.start,
-            end=1 + E4_240V_MAX_RECHARGING.stop,
+        fields = self._parse_packed("e4", E4_FIELDS)
+        return (
+            fields.generator_240v_max_recharging_wattage
+            if fields is not None
+            else DEFAULT_METADATA_INT
         )
 
     @property
@@ -840,7 +892,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_AC_OUTPUT, parameters=PARAMETERS_ON)
+        await self._send_command(message=CMD_AC_OUTPUT, parameters=PARAMETERS_ON)
 
     async def turn_ac_off(self) -> None:
         """Turn the AC output off.
@@ -848,7 +900,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_AC_OUTPUT, parameters=PARAMETERS_OFF)
+        await self._send_command(message=CMD_AC_OUTPUT, parameters=PARAMETERS_OFF)
 
     async def turn_dc_on(self) -> None:
         """Turn the DC output on.
@@ -856,7 +908,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_DC_OUTPUT, parameters=PARAMETERS_ON)
+        await self._send_command(message=CMD_DC_OUTPUT, parameters=PARAMETERS_ON)
 
     async def turn_dc_off(self) -> None:
         """Turn the DC output off.
@@ -864,7 +916,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_DC_OUTPUT, parameters=PARAMETERS_OFF)
+        await self._send_command(message=CMD_DC_OUTPUT, parameters=PARAMETERS_OFF)
 
     async def turn_light_on(self) -> None:
         """Turn the light on.
@@ -874,7 +926,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_LIGHT_MODE, parameters=PARAMETERS_ON)
+        await self._send_command(message=CMD_LIGHT_MODE, parameters=PARAMETERS_ON)
 
     async def turn_light_off(self) -> None:
         """Turn the light off.
@@ -882,7 +934,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_LIGHT_MODE, parameters=PARAMETERS_OFF)
+        await self._send_command(message=CMD_LIGHT_MODE, parameters=PARAMETERS_OFF)
 
     async def turn_display_on(self) -> None:
         """Turn the display on.
@@ -890,7 +942,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_DISPLAY_ON_OFF, parameters=PARAMETERS_ON)
+        await self._send_command(message=CMD_DISPLAY_ON_OFF, parameters=PARAMETERS_ON)
 
     async def turn_display_off(self) -> None:
         """Turn the display off.
@@ -900,7 +952,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_DISPLAY_ON_OFF, parameters=PARAMETERS_OFF)
+        await self._send_command(message=CMD_DISPLAY_ON_OFF, parameters=PARAMETERS_OFF)
 
     async def set_display_mode(self, mode: LightStatus) -> None:
         """Set the brightness of the display.
@@ -919,7 +971,7 @@ class F3800Plus(SolixBLEDevice):
                 "The device rejects a brightness of off. Use turn_display_off()"
             )
         await self._send_command(
-            cmd=CMD_DISPLAY_MODE,
+            message=CMD_DISPLAY_MODE,
             parameters=PARAMETERS_LIGHT_MODE,
             mode=mode,
         )
@@ -935,7 +987,7 @@ class F3800Plus(SolixBLEDevice):
         if timeout is DisplayTimeout.UNKNOWN:
             raise ValueError("You cannot set the display timeout to unknown")
         await self._send_command(
-            cmd=CMD_DISPLAY_TIMEOUT,
+            message=CMD_DISPLAY_TIMEOUT,
             parameters=PARAMETERS_TIMEOUT_TIME,
             timeout=timeout,
         )
@@ -951,7 +1003,7 @@ class F3800Plus(SolixBLEDevice):
         if timeout is DeviceTimeout.UNKNOWN:
             raise ValueError("You cannot set the device timeout to unknown")
         await self._send_command(
-            cmd=CMD_DEVICE_TIMEOUT,
+            message=CMD_DEVICE_TIMEOUT,
             parameters=PARAMETERS_TIMEOUT_TIME,
             timeout=timeout,
         )
@@ -969,7 +1021,7 @@ class F3800Plus(SolixBLEDevice):
         if not 200 <= watts <= 1800:
             raise ValueError("AC charging power must be between 200W and 1800W")
         await self._send_command(
-            cmd=CMD_AC_CHARGING_POWER,
+            message=CMD_AC_CHARGING_POWER,
             parameters=PARAMETERS_AC_CHARGING_POWER,
             watts=watts,
         )
@@ -994,7 +1046,7 @@ class F3800Plus(SolixBLEDevice):
         if discharging >= charging:
             raise ValueError("Discharging limit must be below the charging limit")
         await self._send_command(
-            cmd=CMD_BATTERY_LIMITS,
+            message=CMD_BATTERY_LIMITS,
             parameters=PARAMETERS_BATTERY_LIMITS,
             charging=charging,
             discharging=discharging,
@@ -1008,7 +1060,7 @@ class F3800Plus(SolixBLEDevice):
         :raises BleakError: If command transmission fails.
         """
         await self._send_command(
-            cmd=CMD_AC_TIMER,
+            message=CMD_AC_TIMER,
             parameters=PARAMETERS_TIMER,
             seconds=seconds,
         )
@@ -1021,7 +1073,7 @@ class F3800Plus(SolixBLEDevice):
         :raises BleakError: If command transmission fails.
         """
         await self._send_command(
-            cmd=CMD_DC_TIMER,
+            message=CMD_DC_TIMER,
             parameters=PARAMETERS_TIMER,
             seconds=seconds,
         )
@@ -1037,7 +1089,9 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_GENERATOR_CHARGING, parameters=PARAMETERS_ON)
+        await self._send_command(
+            message=CMD_GENERATOR_CHARGING, parameters=PARAMETERS_ON,
+        )
 
     async def turn_generator_charging_off(self) -> None:
         """Stop accepting power from the generator input.
@@ -1045,7 +1099,9 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_GENERATOR_CHARGING, parameters=PARAMETERS_OFF)
+        await self._send_command(
+            message=CMD_GENERATOR_CHARGING, parameters=PARAMETERS_OFF,
+        )
 
     async def turn_output_port_memory_on(self) -> None:
         """Restore output ports to their previous state on boot.
@@ -1053,7 +1109,9 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_OUTPUT_PORT_MEMORY, parameters=PARAMETERS_ON)
+        await self._send_command(
+            message=CMD_OUTPUT_PORT_MEMORY, parameters=PARAMETERS_ON,
+        )
 
     async def turn_output_port_memory_off(self) -> None:
         """Leave output ports off on boot.
@@ -1061,7 +1119,9 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_OUTPUT_PORT_MEMORY, parameters=PARAMETERS_OFF)
+        await self._send_command(
+            message=CMD_OUTPUT_PORT_MEMORY, parameters=PARAMETERS_OFF,
+        )
 
     async def turn_car_charger_power_saving_on(self) -> None:
         """Turn car charger output power saving mode on.
@@ -1070,7 +1130,7 @@ class F3800Plus(SolixBLEDevice):
         :raises BleakError: If command transmission fails.
         """
         await self._send_command(
-            cmd=CMD_CAR_CHARGER_POWER_SAVING, parameters=PARAMETERS_ON,
+            message=CMD_CAR_CHARGER_POWER_SAVING, parameters=PARAMETERS_ON,
         )
 
     async def turn_car_charger_power_saving_off(self) -> None:
@@ -1080,7 +1140,7 @@ class F3800Plus(SolixBLEDevice):
         :raises BleakError: If command transmission fails.
         """
         await self._send_command(
-            cmd=CMD_CAR_CHARGER_POWER_SAVING, parameters=PARAMETERS_OFF,
+            message=CMD_CAR_CHARGER_POWER_SAVING, parameters=PARAMETERS_OFF,
         )
 
     async def turn_smart_ac_output_on(self) -> None:
@@ -1089,7 +1149,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_SMART_AC_OUTPUT, parameters=PARAMETERS_ON)
+        await self._send_command(message=CMD_SMART_AC_OUTPUT, parameters=PARAMETERS_ON)
 
     async def turn_smart_ac_output_off(self) -> None:
         """Turn smart AC output mode off.
@@ -1097,7 +1157,7 @@ class F3800Plus(SolixBLEDevice):
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        await self._send_command(cmd=CMD_SMART_AC_OUTPUT, parameters=PARAMETERS_OFF)
+        await self._send_command(message=CMD_SMART_AC_OUTPUT, parameters=PARAMETERS_OFF)
 
     async def _process_telemetry(self, parameters: ParameterDict) -> None:
         """Merge telemetry into the retained parameters instead of replacing.
@@ -1135,11 +1195,9 @@ class F3800Plus(SolixBLEDevice):
         :returns: Dictionary containing telemetry parameters.
         """
         await self._send_command(
-            cmd=CMD_STATUS_REQUEST, parameters=PARAMETERS_STATUS_REQUEST,
+            message=CMD_STATUS_REQUEST, parameters=PARAMETERS_STATUS_REQUEST,
         )
-        payload = await self._listen_for_packet(
-            bytes.fromhex(PATTERN_SESSION), bytes.fromhex(CMD_STATUS_RESPONSE),
-        )
+        payload = await self._listen_for_packet(Channel.SESSION, CMD_STATUS_RESPONSE)
         if not payload:
             raise TimeoutError("Timed out waiting for payload!")
 
