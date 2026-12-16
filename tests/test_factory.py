@@ -11,6 +11,7 @@ from SolixBLE import (
     C1000,
     C1000G2,
     F3800,
+    F3800Plus,
     Generic,
     PrimeCharger250w,
     Solarbank2,
@@ -30,7 +31,7 @@ from tests.helpers import make_advertisement
         # The A1763 record with the A1765's product type (firmware model table)
         pytest.param("02007f1d23a37000b119444b393604", None, C1000G2, id="b119"),
         pytest.param("01aabbccddeeff02b106373434", None, F3800, id="b106"),
-        pytest.param("01f49d8a8107d002b11254323704", None, F3800, id="b112"),
+        pytest.param("01f49d8a8107d002b11254323704", None, F3800Plus, id="b112"),
         pytest.param("01f49d8a8a022602b103445a4204", None, C800, id="b103"),
         pytest.param("01f49d8aa1b3aa02b00647513800", None, Solarbank2, id="b006"),
         pytest.param(
@@ -49,7 +50,7 @@ from tests.helpers import make_advertisement
         pytest.param(None, "SOLIX C1000X Gen 2", C1000G2, id="name_c1000x_gen_2"),
         pytest.param(None, "Anker SOLIX C1000", C1000, id="name_c1000"),
         pytest.param(None, "Anker SOLIX C300 DC", C300DC, id="name_c300dc"),
-        pytest.param(None, "Anker SOLIX F3800 Plus", F3800, id="name_f3800_plus"),
+        pytest.param(None, "Anker SOLIX F3800 Plus", F3800Plus, id="name_f3800_plus"),
         pytest.param(None, "A1763_A370", Generic, id="no_part_number_entry"),
         pytest.param(None, "AFYDKPN0F49300504", Generic, id="serial_as_name"),
         pytest.param(None, None, Generic, id="nothing"),

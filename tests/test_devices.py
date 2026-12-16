@@ -21,6 +21,7 @@ from SolixBLE import (
     F3800,
     ChargingStatus,
     ChargingStatusF3800,
+    DisplayTimeout,
     LightStatus,
     MagGo3in1,
     PortOverload,
@@ -35,8 +36,16 @@ from SolixBLE import (
     TemperatureUnit,
 )
 from SolixBLE.constructs import Parameters
+from SolixBLE.devices.f3800plus import F3800Plus
 from SolixBLE.devices.solarbank2 import MaxLoadSB2
-from SolixBLE.states import GridStatus, LightMode, SBPowerCutoff, SBUsageMode
+from SolixBLE.states import (
+    DeviceTimeout,
+    GeneratorInputStatus,
+    GridStatus,
+    LightMode,
+    SBPowerCutoff,
+    SBUsageMode,
+)
 from tests.const import (
     MOCK_BLE_DEVICE,
     NEGOTIATION_RESPONSES_PRIME,
@@ -1219,6 +1228,95 @@ from tests.helpers import MockDevice, install_session_keys
             },
             id="f3800_plus_discharging_ac_dc_usb_a_loads",
         ),
+        # Real capture from an A1790P running off battery with a 196 W load on
+        # the AC output and an expansion battery attached. This is the response
+        # to a full status update, which on this model is the same 416 byte
+        # payload as the streamed telemetry. The unit and expansion serials
+        # have been replaced with same length placeholders.
+        pytest.param(
+            F3800Plus,
+            "a10131a2050300000000a3050300000000a403028800a503020000a60302c400a703020000a803020000a903020000aa03020000ab03020000ac03020000ad03025c00ae03020000af03020000b003020000b103020000b20302c400b303020000b403024600b503028001b603020000b70302e000b803027100b903020000ba0302ef01bb03028001bc03020100bd020100be02012cbf020101c002015cc1020164c2020100c3020100c4020100c5020100c6020100c7020100c8020100c9020100ca020100cb020100cc1100415a5630303030303030303030303030e3200405000000000000110000000000000000000000000000000000000000000000e40e040100000000080778054c1d7017e51b0600d60710415a5631313131313131313131313131054131374430e603020807e72c0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000e806040c51ad7b6af603025553f7050301000000f815040101010100010101010101010000000000000000f9020101fa02010cfd0c004131373930505f31354168",
+            {
+                "battery_percentage": 92,
+                "battery_percentage_aggregate": 92,
+                "max_battery_percentage": 100,
+                "ac_output": PortStatus.OUTPUT,
+                "dc_output": PortStatus.NOT_CONNECTED,
+                "charging_status": ChargingStatusF3800.INACTIVE,
+                "ac_power_in": 0,
+                "ac_power_out": 196,
+                "power_out": 196,
+                "solar_power_in": 0,
+                "battery_charge_power": 0,
+                "battery_discharge_power": 70,
+                "temperature": 44,
+                "time_remaining": 13.6,
+                "hours_remaining": 13.6,
+                "days_remaining": 0,
+                "software_version": "3.8.4",
+                "software_version_expansion": "4.9.5",
+                # This payload carries no cf, so the timeout is unknown. The
+                # 1800 it used to report came from e6, which is not a timeout.
+                "display_timeout": DisplayTimeout.UNKNOWN,
+                "permitted_input_power": 1800,
+                "serial_number": "AZV0000000000000",
+                "model_id": "A1790P_15Ah",
+                "region_code": "US",
+                "unknown_b7": 224,
+                "unknown_b8": 113,
+            },
+            id="f3800plus_ac_load_on_battery",
+        ),
+        # A full status response from a real F3800 Plus, captured while
+        # mapping the configuration commands. Unlike the payload above this
+        # one carries the configuration parameters (cd, ce, cf, d1, d5, d7,
+        # d9), so it exercises every setting the device exposes. Serials
+        # replaced with same length placeholders.
+        pytest.param(
+            F3800Plus,
+            "a10131a2050300000000a3050300000000a403022300a503020000a603027701a703020000a803020000a903020000aa03020000ab03020000ac03020000ad03022b00ae03020000af03020000b003020000b103020000b203027701b303020000b403021f00b503028001b603020000b70302e000b803027100b903020000ba0302ef01bb03028001bc03020100bd020100be020121bf020101c002012bc1020164c2020100c3020100c4020100c5020100c6020100c7020101c8020100c9020100ca020100cb020100cc1100415a5630303030303030303030303030cd03022003ce0302f000cf03022c01d003023c00d103026401d203020000d3020101d4020101d5020101d602013cd7020100d8020101d9020100e40e040100000000080778054c1d7017e51b0600d60710415a5631313131313131313131313131054131374430e603020807e72c0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000e806040c51ad7b6af603025553f7050301000000f815040101010100010101010101010000000000000000f9020101fa02010cfd0c004131373930505f31354168",
+            {
+                "display_timeout": DisplayTimeout.S300,
+                "device_timeout": DeviceTimeout.M240,
+                "permitted_input_power": 1800,
+                "ac_charging_power": 800,
+                "charging_limit": 100,
+                "discharging_limit": 1,
+                "light": PortStatus.NOT_CONNECTED,
+                "display_on": PortStatus.NOT_CONNECTED,
+                "display_brightness": LightStatus.LOW,
+                "output_port_memory": PortStatus.OUTPUT,
+                "car_charger_power_saving": PortStatus.NOT_CONNECTED,
+                "smart_ac_output": PortStatus.NOT_CONNECTED,
+                "ac_timer_remaining": 0,
+                "dc_timer_remaining": 0,
+                "generator_input_status": GeneratorInputStatus.NO_POWER,
+                # With no power at the input the switch position cannot be
+                # observed, so the derived state is unknown rather than off.
+                "generator_charging": PortStatus.UNKNOWN,
+                "generator_input_power": 0,
+                "generator_input_voltage": 0,
+                "generator_120v_running_wattage": 1800,
+                "generator_120v_max_recharging_wattage": 1400,
+                "generator_240v_running_wattage": 7500,
+                "generator_240v_max_recharging_wattage": 6000,
+                "battery_percentage": 43,
+                "model_id": "A1790P_15Ah",
+                "region_code": "US",
+            },
+            id="f3800plus_full_status_dump",
+        ),
+        # The same status dump with the device timeout set to "never" in the
+        # app. A replacement unit on firmware 3.8.4 reports this as ce = 0.
+        pytest.param(
+            F3800Plus,
+            "a10131a2050300000000a3050300000000a403022300a503020000a603027701a703020000a803020000a903020000aa03020000ab03020000ac03020000ad03022b00ae03020000af03020000b003020000b103020000b203027701b303020000b403021f00b503028001b603020000b70302e000b803027100b903020000ba0302ef01bb03028001bc03020100bd020100be020121bf020101c002012bc1020164c2020100c3020100c4020100c5020100c6020100c7020101c8020100c9020100ca020100cb020100cc1100415a5630303030303030303030303030cd03022003ce03020000cf03022c01d003023c00d103026401d203020000d3020101d4020101d5020101d602013cd7020100d8020101d9020100e40e040100000000080778054c1d7017e51b0600d60710415a5631313131313131313131313131054131374430e603020807e72c0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000e806040c51ad7b6af603025553f7050301000000f815040101010100010101010101010000000000000000f9020101fa02010cfd0c004131373930505f31354168",
+            {
+                "device_timeout": DeviceTimeout.NEVER,
+                "display_timeout": DisplayTimeout.S300,
+            },
+            id="f3800plus_device_timeout_never",
+        ),
     ],
 )
 async def test_values(
@@ -1266,6 +1364,156 @@ async def test_f2600_timers() -> None:
     now = datetime.now()
     assert timedelta(minutes=59) < ac_timer - now < timedelta(minutes=61)
     assert timedelta(minutes=29) < dc_timer - now < timedelta(minutes=31)
+
+
+@pytest.mark.asyncio
+async def test_f2600_status_update(fake_time, fast_sleep, fast_timeouts) -> None:
+    """
+    Test that a status update response is reassembled and parsed.
+
+    The F2600 splits its telemetry across two packets which get_status_update
+    waits for one at a time, so the second can only be delivered once the first
+    has been consumed. Both packets are a real capture of the same state as the
+    f2600_ac_charging case in test_values.
+    """
+    packets = [
+        "ff09fd0003010fc840121d0c33c131a989f42599468694c5ae12a4fefe22077259298f3d55e53945a587d5b57b6f753bad94f98cb73b83b7f941437047efffcd2e1bc7bf6f5ad6025c100c489d768f32d0b7109149f577d3c421d38cab71f56f327ddfe1d31615c863b5452abfb8fe515afc08e8e020199d6c354f6e87a319c2a2a057f5879ffdfcb250b974a99ed6ac66c5c54f955363a5e36bacaf0b3782cf58dc3bdcf5f92aa034cc946e77a70dae2a6e8d998c69507dce227ec7f4aff4f39246a4471913443d374ffe784731cb561f1a688574a4a2ab18cd22af78bff26debce0132b8bb8c66a9376b67834a07234aad0e437ac6f4a20eb4da9d50",
+        "ff09790003010fc84022d9ecf7817f965014c285c67f2b043bb132c112af3837ebb36ffce45ad0714007b23ec0986fa6ca826b67e69c4155622c165f9a906ad30be10677e4796ee324f18529bba09f8df569b8550e58f8fd69055deda4d72d75ae415e699d3290a005cebc3ceed0ba628ac9ebb37d89f3c0d4",
+    ]
+
+    device = F2600(MOCK_BLE_DEVICE)
+
+    async with MockDevice() as mock_bluetooth:
+
+        # We first expect a negotiation
+        for expected, response in NEGOTIATION_RESPONSES_SOLIX.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(expected),
+                [bytes.fromhex(x) for x in response],
+            )
+
+        assert await device.connect(), "Expected connect to return True"
+        await asyncio.sleep(0.5)
+        assert device.negotiated, "Expected negotiated to be True"
+        mock_bluetooth.check_assertions()
+
+        # Swap in the secret the packets below were captured with
+        install_session_keys(
+            device,
+            bytes.fromhex(
+                "691d425d79574b56e59524c7e2e592701e13441aba03e4d1b251211f113f980c",
+            ),
+        )
+
+        async def wait_until_listening() -> None:
+            """Block until the device is waiting for a telemetry packet.
+
+            A packet that arrives before get_status_update has registered a
+            future for it is routed as a regular notification and dropped, so
+            the packets cannot just be sent one after the other.
+            """
+            key = device._future_key(bytes.fromhex("03010f"), bytes.fromhex("c840"))
+            for _ in range(1000):
+                if any(
+                    not future.done() for future in device._packet_futures.get(key, [])
+                ):
+                    return
+                await asyncio.sleep(0.01)
+            raise AssertionError("Device never listened for a telemetry packet!")
+
+        # The request itself gets no response, the packets are fed in
+        # afterwards so that they arrive while it is waiting for them
+        mock_bluetooth.expect_ordered(None, [])
+        update = asyncio.create_task(device.get_status_update())
+
+        for packet in packets:
+            await wait_until_listening()
+            await mock_bluetooth.send_data([bytes.fromhex(packet)])
+
+        parameters = await update
+        mock_bluetooth.check_assertions()
+
+    # The values are asserted on properly by the f2600_ac_charging case in
+    # test_values, this only confirms the packets went back together in order
+    assert parameters["c1"].value_legacy == bytes.fromhex("0140"), "Expected 64% battery!"
+    assert parameters["d0"].value_legacy == b"\x00AZV3NM0F08700411", "Expected the serial!"
+    assert device._data == parameters, "Expected the update to be stored!"
+
+
+@pytest.mark.asyncio
+async def test_f3800plus_status_update(fake_time, fast_sleep, fast_timeouts) -> None:
+    """
+    Test that a status update response is reassembled and parsed.
+
+    Unlike the F2600 the F3800 Plus reads the fragment count out of the packets
+    rather than assuming two, so this also covers the loop terminating on the
+    count the device reports.
+
+    The decrypted payload is the same real capture as the
+    f3800plus_ac_load_on_battery case in test_values; it was re-encrypted with
+    the secret below to exercise the end-to-end reassembly and decrypt path.
+    """
+    packets = [
+        "ff09e30003010fc8401230a4f5597afc3c1abf8e4bace7db32a407d168db942ceccbcfbfed698a13573d7a722f6d7a825e0ba3945963dd7e8b4367b4be3349e3d7fc4172ccfda7351b7e2a45cf92eda5344003cf0f227b86f9ac84e83723e0e4358e7cc8e2b17570f1f07b056039667ea1f7a00e4cdd60c9597eb1cf9cb4340b0203f481069252c667b4b0a331d3cfd34220cfc49231ad975a0b15ca53040ef5a37ca810cfe341cc17699f1fa4bb835df5858ed34c47ef72b96d19ce1e40292647ae51dd39d1b6d7659baf863d2ac1f406c475889645cb5736b75e199da220210ac938",
+        "ff09e30003010fc8402289496ad517fa4b191f812f6bf0ec43b306c376b6654051f09478531b0fb74108f7a20b6a78c0e274cee63e44d033a273564b69c7e73bb614cd40b1d9b688b746489363bfda4d7ffae68e6cd1f32207f67ba420dac8ee391147a99b030673d669b4c6497c23c867b85ea4cd372a4066aafae1e1a664f7ee03ae2a4711d618a97f65735b29a85648d3612d442dee11ff3e0504eab731af0dd743af7dfd7108c2892a5933589fc237e6e7693c33ba61ca5851aef3781a1e728c2b14b8aa88bb25ec9d6fe9acf902bdf815a81f1d0db6ed57b2292324af592236d7",
+    ]
+
+    device = F3800Plus(MOCK_BLE_DEVICE)
+
+    async with MockDevice() as mock_bluetooth:
+
+        # We first expect a negotiation
+        for expected, response in NEGOTIATION_RESPONSES_SOLIX.items():
+            mock_bluetooth.expect_ordered(
+                bytes.fromhex(expected),
+                [bytes.fromhex(x) for x in response],
+            )
+
+        assert await device.connect(), "Expected connect to return True"
+        await asyncio.sleep(0.5)
+        assert device.negotiated, "Expected negotiated to be True"
+        mock_bluetooth.check_assertions()
+
+        # Swap in the secret the packets above were encrypted with
+        install_session_keys(
+            device,
+            bytes.fromhex(
+                "5609bc39f79166da75139feb7c335fb7524b3bf0d730db96bf6ebf450d3e165b",
+            ),
+        )
+
+        async def wait_until_listening() -> None:
+            """Block until the device is waiting for a telemetry packet.
+
+            A packet that arrives before get_status_update has registered a
+            future for it is routed as a regular notification and dropped, so
+            the packets cannot just be sent one after the other.
+            """
+            key = device._future_key(bytes.fromhex("03010f"), bytes.fromhex("c840"))
+            for _ in range(1000):
+                if any(
+                    not future.done() for future in device._packet_futures.get(key, [])
+                ):
+                    return
+                await asyncio.sleep(0.01)
+            raise AssertionError("Device never listened for a telemetry packet!")
+
+        # The request itself gets no response, the packets are fed in
+        # afterwards so that they arrive while it is waiting for them
+        mock_bluetooth.expect_ordered(None, [])
+        update = asyncio.create_task(device.get_status_update())
+
+        for packet in packets:
+            await wait_until_listening()
+            await mock_bluetooth.send_data([bytes.fromhex(packet)])
+
+        parameters = await update
+        mock_bluetooth.check_assertions()
+
+    assert parameters["c1"].value_legacy == bytes.fromhex("0164"), "Expected a 100% charge limit!"
+    assert parameters["cc"].value_legacy == b"\x00AZV0000000000000", "Expected the serial!"
+    assert device._data == parameters, "Expected the update to be stored!"
+    assert device.battery_percentage == 92, "Expected the packets to be reassembled!"
 
 
 @pytest.mark.asyncio

@@ -21,6 +21,7 @@ from .devices import (
     C1000,
     C1000G2,
     F3800,
+    F3800Plus,
     Generic,
     PrimeCharger250w,
     Solarbank2,
@@ -40,7 +41,7 @@ MODELS_BY_PRODUCT_TYPE: dict[str, type[SolixBLEDevice]] = {
     "b118": C1000G2,  # A1763
     "b119": C1000G2,  # A1765, the same display-board build as the A1763
     "b106": F3800,  # A1790
-    "b112": F3800,  # A1790P, the same command and telemetry map as the A1790
+    "b112": F3800Plus,  # A1790P: a different telemetry layout and command set
     "b103": C800,  # A1753 / A1754 / A1755 share one map
     "b006": Solarbank2,  # A17C1
 }
@@ -53,7 +54,7 @@ MODELS_BY_NAME: dict[str, type[SolixBLEDevice]] = {
     "Anker SOLIX C1000": C1000,
     "Anker SOLIX C300 DC": C300DC,
     "Anker SOLIX F3800": F3800,
-    "Anker SOLIX F3800 Plus": F3800,
+    "Anker SOLIX F3800 Plus": F3800Plus,
     "Solarbank 2 E1600 Pro": Solarbank2,
 }
 
