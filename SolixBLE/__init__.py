@@ -21,6 +21,7 @@ from .devices import (
     PrimeCharger160w,
     PrimeCharger250w,
     PrimePowerBank20k,
+    S2000,
     Solarbank2,
     Solarbank3,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "PrimeCharger250w",
     "PrimeDevice",
     "PrimePowerBank20k",
+    "S2000",
     "Solarbank2",
     "Solarbank3",
     "SolixBLEDevice",
