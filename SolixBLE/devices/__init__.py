@@ -18,6 +18,7 @@ from .prime_charge_base_150w import PrimeChargeBase150w
 from .prime_charger_160w import PrimeCharger160w
 from .prime_charger_250w import PrimeCharger250w
 from .prime_power_bank_20k import PrimePowerBank20k
+from .s2000 import S2000
 from .solarbank2 import Solarbank2
 from .solarbank3 import Solarbank3
 
@@ -36,6 +37,7 @@ __all__ = [
     "PrimeCharger160w",
     "PrimeCharger250w",
     "PrimePowerBank20k",
+    "S2000",
     "Solarbank2",
     "Solarbank3",
 ]
