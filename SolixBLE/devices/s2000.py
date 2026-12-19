@@ -172,24 +172,25 @@ class S2000(SolixBLEDevice):
         return self._parse_int("a8", begin=2)
 
     @property
-    def usb_port_c1(self) -> PortStatus:
-        """USB-C output status.
+    def usb_output(self) -> PortStatus:
+        """Aggregate USB output status.
 
-        Confirmed on hardware: both USB-C ports share the ``aa`` parameter on
-        the S2000.
+        Confirmed on hardware: the S2000 reports one combined status across all
+        USB ports (USB-A and USB-C) in the ``aa`` parameter rather than
+        per-port entries.
 
-        :returns: Status of the USB-C output.
+        :returns: Combined status of the USB output ports.
         """
         return PortStatus(self._parse_int("aa", begin=1, end=2))
 
     @property
-    def usb_c1_power(self) -> int:
-        """USB-C output power (watts).
+    def usb_power(self) -> int:
+        """Aggregate USB output power (watts).
 
-        Confirmed on hardware: both USB-C ports report combined wattage in
-        ``aa[2:4]``.
+        Confirmed on hardware: the S2000 reports combined wattage across all
+        USB ports (USB-A and USB-C) in ``aa[2:4]``.
 
-        :returns: USB-C output power or default int value.
+        :returns: Combined USB output power or default int value.
         """
         return self._parse_int("aa", begin=2, end=4)
 
