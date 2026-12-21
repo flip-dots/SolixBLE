@@ -28,8 +28,11 @@ from .factory import device_class_from_advertisement
 from .prime_device import PrimeDevice
 from .protocols import UnsupportedNegotiation
 from .states import (
+    ChargingModeMagGo,
     ChargingStatus,
     ChargingStatusF3800,
+    ClockFormat,
+    DisplayLanguageMagGo,
     DisplayTimeout,
     LightStatus,
     PortOverload,
@@ -47,8 +50,11 @@ __all__ = [
     "F2000",
     "F2600",
     "F3800",
+    "ChargingModeMagGo",
     "ChargingStatus",
     "ChargingStatusF3800",
+    "ClockFormat",
+    "DisplayLanguageMagGo",
     "DisplayTimeout",
     "Generic",
     "LightStatus",

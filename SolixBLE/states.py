@@ -178,6 +178,79 @@ class DisplayTimeout(Enum):
         return cls.UNKNOWN
 
 
+class ClockFormat(Enum):
+    """The format of the clock on the display of the device."""
+
+    #: The clock format is unknown.
+    UNKNOWN = -1
+
+    #: 12 hour clock.
+    HOUR_12 = 0
+
+    #: 24 hour clock.
+    HOUR_24 = 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> ClockFormat:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected clock format '{value}'. Returning ClockFormat.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
+class ChargingModeMagGo(Enum):
+    """The charging mode of the MagGo 3-in-1 charger, named after the app's."""
+
+    #: The charging mode is unknown.
+    UNKNOWN = -1
+
+    #: Daily mode.
+    DAILY = 0
+
+    #: Ice mode.
+    ICE = 1
+
+    #: Sleep mode.
+    SLEEP = 2
+
+    @classmethod
+    def _missing_(cls, value: object) -> ChargingModeMagGo:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected charging mode '{value}'. Returning ChargingModeMagGo.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
+class DisplayLanguageMagGo(Enum):
+    """The display language of the MagGo 3-in-1 charger."""
+
+    #: The display language is unknown.
+    UNKNOWN = -1
+
+    #: English.
+    ENGLISH = 0
+
+    #: German.
+    GERMAN = 1
+
+    #: French.
+    FRENCH = 2
+
+    #: Japanese.
+    JAPANESE = 3
+
+    @classmethod
+    def _missing_(cls, value: object) -> DisplayLanguageMagGo:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected display language '{value}'. "
+            "Returning DisplayLanguageMagGo.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
 class TemperatureUnit(Enum):
     """The status of the temperature unit of the device."""
 
