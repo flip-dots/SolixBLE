@@ -249,10 +249,10 @@ class F3800(SolixBLEDevice):
         return self._parse_int("b0", begin=1)
 
     @property
-    def battery_charge_power(self) -> int:
-        """Battery charging power (AC+DC).
+    def power_in(self) -> int:
+        """Total input power, including power supplied to connected loads.
 
-        :returns: Total battery power in or default int value.
+        :returns: Total AC and DC input in watts or default int value.
         """
         return self._parse_int("b1", begin=1)
 
@@ -265,10 +265,10 @@ class F3800(SolixBLEDevice):
         return self._parse_int("b2", begin=1)
 
     @property
-    def battery_discharge_power(self) -> int:
-        """Battery discharging power (AC+DC).
+    def battery_capacity_remaining(self) -> int:
+        """Remaining battery capacity.
 
-        :returns: Total battery power out or default int value.
+        :returns: Remaining capacity in amp-hours (Ah) or default int value.
         """
         return self._parse_int("b4", begin=1)
 
