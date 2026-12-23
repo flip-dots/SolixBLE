@@ -1011,15 +1011,17 @@ class F3800Plus(SolixBLEDevice):
     async def set_ac_charging_power(self, watts: int) -> None:
         """Set the AC recharging power limit.
 
-        The app offers 200W to 1800W in 100W steps.
+        The app offers 200W to 1800W in 100W steps. The device also accepts
+        and reports back values below 200W, down to 0W, but whether charging
+        actually respects them has not been tested.
 
         :param watts: Power limit in watts.
         :raises ValueError: If the value is out of range.
         :raises ConnectionError: If not connected to device.
         :raises BleakError: If command transmission fails.
         """
-        if not 200 <= watts <= 1800:
-            raise ValueError("AC charging power must be between 200W and 1800W")
+        if not 0 <= watts <= 1800:
+            raise ValueError("AC charging power must be between 0W and 1800W")
         await self._send_command(
             message=CMD_AC_CHARGING_POWER,
             parameters=PARAMETERS_AC_CHARGING_POWER,

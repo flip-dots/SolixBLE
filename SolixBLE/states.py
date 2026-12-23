@@ -243,6 +243,10 @@ class GeneratorInputStatus(Enum):
     #: Power present but not accepted. The charging switch is off.
     STANDBY = 3
 
+    #: No generator input adapter is plugged into the unit.
+    #: Declared last so existing member order is unchanged.
+    DISCONNECTED = 0
+
     @classmethod
     def _missing_(cls, value: object) -> GeneratorInputStatus:
         """Return the unknown value if the value is not recognized."""

@@ -160,7 +160,14 @@ F3800_PLUS_TEST_COMMANDS = [
     pytest.param(
         F3800Plus,
         "set_ac_charging_power",
-        [199],
+        [0],
+        [("4044", "a10121a203020000")],
+        id="f3800plus_ac_charging_power_0w",
+    ),
+    pytest.param(
+        F3800Plus,
+        "set_ac_charging_power",
+        [-1],
         ValueError,
         id="f3800plus_ac_charging_power_below_min",
     ),

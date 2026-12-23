@@ -1317,6 +1317,19 @@ from tests.helpers import MockDevice, install_session_keys
             },
             id="f3800plus_device_timeout_never",
         ),
+        # The e4 parameter captured with the generator input adapter cable
+        # unplugged from a real F3800 Plus.
+        pytest.param(
+            F3800Plus,
+            "a10131e40e04000000000008077805c012e40c",
+            {
+                "generator_input_status": GeneratorInputStatus.DISCONNECTED,
+                "generator_charging": PortStatus.UNKNOWN,
+                "generator_input_power": 0,
+                "generator_input_voltage": 0,
+            },
+            id="f3800plus_generator_input_disconnected",
+        ),
     ],
 )
 async def test_values(
