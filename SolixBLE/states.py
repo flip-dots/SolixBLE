@@ -178,6 +178,85 @@ class DisplayTimeout(Enum):
         return cls.UNKNOWN
 
 
+class DeviceTimeout(Enum):
+    """Device auto power off timeout in minutes. Only specific values are allowed.
+
+    Distinct from :class:`DisplayTimeout`, which only blanks the screen. This
+    powers the unit down. Reported by the F3800 Plus in minutes rather than
+    seconds.
+    """
+
+    #: The status of the device timeout is unknown.
+    UNKNOWN = -1
+
+    #: 30 minutes.
+    M30 = 30
+
+    #: 1 hour.
+    M60 = 60
+
+    #: 2 hours.
+    M120 = 120
+
+    #: 4 hours.
+    M240 = 240
+
+    #: 6 hours.
+    M360 = 360
+
+    #: 12 hours.
+    M720 = 720
+
+    #: 24 hours.
+    M1440 = 1440
+
+    #: Never power off. Reported as 0 by the F3800 Plus (firmware 3.8.4).
+    #: Declared last so existing member order is unchanged.
+    NEVER = 0
+
+    @classmethod
+    def _missing_(cls, value: object) -> DeviceTimeout:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected device timeout '{value}'. Returning DeviceTimeout.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
+class GeneratorInputStatus(Enum):
+    """State of the generator/AC charging input on the F3800 Plus.
+
+    The unit reports whether power is present at the input separately from
+    whether it is being accepted, which makes it possible to tell an upstream
+    supply failure apart from the charging switch being off.
+    """
+
+    #: The status of the generator input is unknown.
+    UNKNOWN = -1
+
+    #: No power present at the generator input.
+    NO_POWER = 1
+
+    #: Power present and being accepted. The unit is charging.
+    CHARGING = 2
+
+    #: Power present but not accepted. The charging switch is off.
+    STANDBY = 3
+
+    #: No generator input adapter is plugged into the unit.
+    #: Declared last so existing member order is unchanged.
+    DISCONNECTED = 0
+
+    @classmethod
+    def _missing_(cls, value: object) -> GeneratorInputStatus:
+        """Return the unknown value if the value is not recognized."""
+        _LOGGER.warning(
+            f"Unexpected generator input status '{value}'. "
+            "Returning GeneratorInputStatus.UNKNOWN",
+        )
+        return cls.UNKNOWN
+
+
 class TemperatureUnit(Enum):
     """The status of the temperature unit of the device."""
 

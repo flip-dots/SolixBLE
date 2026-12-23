@@ -20,6 +20,7 @@ the list of properties for that class.
    f2000
    f2600
    f3800
+   f3800plus
    solarbank2
    solarbank3
    prime_charge_base_150w

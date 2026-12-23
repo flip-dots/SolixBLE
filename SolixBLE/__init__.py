@@ -15,6 +15,7 @@ from .devices import (
     F2000,
     F2600,
     F3800,
+    F3800Plus,
     Generic,
     MagGo3in1,
     PrimeChargeBase150w,
@@ -30,13 +31,15 @@ from .protocols import UnsupportedNegotiation
 from .states import (
     ChargingStatus,
     ChargingStatusF3800,
+    DeviceTimeout,
     DisplayTimeout,
+    GeneratorInputStatus,
     LightStatus,
     PortOverload,
     PortStatus,
     TemperatureUnit,
 )
-from .utilities import discover_devices, set_region
+from .utilities import discover_devices, set_region, set_timezone
 
 __all__ = [
     "C300",
@@ -47,10 +50,13 @@ __all__ = [
     "F2000",
     "F2600",
     "F3800",
+    "F3800Plus",
     "ChargingStatus",
     "ChargingStatusF3800",
+    "DeviceTimeout",
     "DisplayTimeout",
     "Generic",
+    "GeneratorInputStatus",
     "LightStatus",
     "MagGo3in1",
     "PortOverload",
@@ -69,5 +75,6 @@ __all__ = [
     "discover_devices",
     "is_anker",
     "set_region",
+    "set_timezone",
     "UnsupportedNegotiation",
 ]
